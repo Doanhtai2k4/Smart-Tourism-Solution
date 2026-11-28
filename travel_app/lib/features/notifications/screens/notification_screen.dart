@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,6 +8,7 @@ import '../../../core/extensions/context_l10n.dart';
 import '../../../core/extensions/context_snackbar.dart';
 import 'package:travel_app/features/notifications/models/notification_model.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/services/report_service.dart';
 import '../../auth/provider/auth_providers.dart';
 import '../../../core/common/loader.dart';
 
@@ -20,6 +22,7 @@ class NotificationScreen extends ConsumerStatefulWidget {
 class _NotificationScreenState extends ConsumerState<NotificationScreen> {
   String _selectedFilter = 'all'; // 'all', 'latest', 'unread'
   final NotificationService _notificationService = NotificationService();
+  final ReportService _reportService = ReportService();
 
   String formatTimeAgo(DateTime time, BuildContext context) {
     final now = DateTime.now();
@@ -42,6 +45,43 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     } catch (e) {
       if (mounted) {
         context.showErrorSnack(context.l10n.update_error);
+      }
+    }
+  }
+
+  Future<void> _openNotification(
+    NotificationModel notification,
+    String userId,
+  ) async {
+    try {
+      if (!notification.isRead) {
+        await _notificationService.markAsRead(userId, notification.id);
+      }
+
+      if (notification.type != 'report_update') return;
+
+      final reportId = notification.reportId;
+      if (reportId == null || reportId.isEmpty) {
+        if (mounted) {
+          context.showErrorSnack('Không tìm thấy mã báo cáo trong thông báo.');
+        }
+        return;
+      }
+
+      final report = await _reportService.getReportDetails(reportId);
+      if (!mounted) return;
+      if (report == null) {
+        context.showErrorSnack('Không tìm thấy nội dung báo cáo.');
+        return;
+      }
+
+      await showDialog<void>(
+        context: context,
+        builder: (context) => _ReportNotificationDetails(report: report),
+      );
+    } catch (error) {
+      if (mounted) {
+        context.showErrorSnack('Không tải được nội dung báo cáo: $error');
       }
     }
   }
@@ -131,11 +171,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                     return _FacebookNotificationItem(
                       notification: item,
                       timeAgo: formatTimeAgo(item.timestamp, context),
-                      onTap: () async {
-                        if (!item.isRead) {
-                          await _notificationService.markAsRead(user.uid, item.id);
-                        }
-                      },
+                      onTap: () => _openNotification(item, user.uid),
                     );
                   },
                 );
@@ -180,6 +216,99 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             style: GoogleFonts.beVietnamPro(color: Colors.grey, fontSize: 15),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ReportNotificationDetails extends StatelessWidget {
+  const _ReportNotificationDetails({required this.report});
+
+  final Map<String, dynamic> report;
+
+  @override
+  Widget build(BuildContext context) {
+    final createdAt = report['createdAt'];
+    final createdAtLabel = createdAt is Timestamp
+        ? DateFormat('dd/MM/yyyy HH:mm').format(createdAt.toDate())
+        : 'Chưa có thời gian';
+    final targetType = switch (report['targetType']) {
+      'destination' => 'Địa điểm',
+      'trip' => 'Chuyến đi',
+      'review' => 'Đánh giá',
+      _ => 'Nội dung',
+    };
+    final status = switch (report['status']) {
+      'new' => 'Mới',
+      'reviewing' => 'Đang xử lý',
+      'resolved' => 'Đã giải quyết',
+      'dismissed' => 'Đã đóng',
+      _ => 'Không rõ',
+    };
+    final adminNote = report['adminNote']?.toString().trim() ?? '';
+
+    return AlertDialog(
+      title: const Text('Chi tiết báo cáo'),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _reportDetailRow(
+                'Nội dung',
+                '$targetType: ${report['targetName'] ?? 'Không rõ'}',
+              ),
+              _reportDetailRow(
+                'Lý do',
+                report['reasonLabel']?.toString() ?? 'Không rõ',
+              ),
+              _reportDetailRow('Trạng thái', status),
+              _reportDetailRow('Ngày gửi', createdAtLabel),
+              const SizedBox(height: 12),
+              const Text(
+                'Mô tả bạn đã gửi',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(report['description']?.toString() ?? ''),
+              const SizedBox(height: 16),
+              const Text(
+                'Phản hồi từ admin',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                adminNote.isEmpty ? 'Chưa có phản hồi.' : adminNote,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Đóng'),
+        ),
+      ],
+    );
+  }
+
+  Widget _reportDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: RichText(
+        text: TextSpan(
+          style: const TextStyle(color: Colors.black87),
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            TextSpan(text: value),
+          ],
+        ),
       ),
     );
   }

@@ -4,7 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:travel_app/core/extensions/context_l10n.dart';
 import 'package:travel_app/core/extensions/context_theme.dart';
+import 'package:travel_app/core/services/report_service.dart';
 import 'package:travel_app/shared/models/destination_model.dart';
+import 'package:travel_app/shared/widgets/report_dialog.dart';
 import '../../providers/review_controller.dart';
 import 'package:travel_app/core/services/tracking_service.dart';
 
@@ -272,6 +274,7 @@ class _UserReviewSectionState extends ConsumerState<UserReviewSection> {
             final dateStr = updatedAt != null 
                 ? DateFormat('dd/MM/yyyy').format(updatedAt)
                 : context.l10n.just_now;
+            final reviewOwnerId = review['userId'] as String? ?? '';
 
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,12 +295,29 @@ class _UserReviewSectionState extends ConsumerState<UserReviewSection> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            review['userName'] as String? ?? context.l10n.anonymous_user,
-                            style: GoogleFonts.beVietnamPro(fontWeight: FontWeight.bold),
+                          Expanded(
+                            child: Text(
+                              review['userName'] as String? ?? context.l10n.anonymous_user,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.beVietnamPro(fontWeight: FontWeight.bold),
+                            ),
                           ),
+                          if (reviewOwnerId.isNotEmpty)
+                            IconButton(
+                              tooltip: context.l10n.report,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => ReportDialog.show(
+                                context,
+                                targetType: ReportTargetType.review,
+                                targetId: widget.destination.id,
+                                targetSubId: reviewOwnerId,
+                                targetOwnerId: reviewOwnerId,
+                                targetName: widget.destination.name,
+                              ),
+                              icon: const Icon(Icons.flag_outlined, size: 18),
+                            ),
                           Text(
                             dateStr,
                             style: GoogleFonts.beVietnamPro(fontSize: 11, color: cs.onSurfaceVariant),

@@ -51,6 +51,9 @@
   "yourTravelHistory": "Your Travel History",
   "thisMonth": "This Month",
   "lastMonth": "Last Month",
+  "previousMonth": "Previous month",
+  "nextMonth": "Next month",
+  "selectMonth": "Choose month",
   "noTripsYet": "No trips yet",
   "noTripsMessage": "Your travel history will appear here",
   "days": "days",
@@ -383,6 +386,26 @@
   "link_copied": "Link copied!",
   "report": "Report",
   "thanks_feedback": "Thank you for your feedback!",
+  "reportItemTitle": "Report content",
+  "reportReasonLabel": "Reason for report",
+  "reportReasonIncorrectInfo": "Incorrect information",
+  "reportReasonInappropriate": "Inappropriate content",
+  "reportReasonSafety": "Safety concern",
+  "reportReasonSpam": "Spam or advertising",
+  "reportReasonOther": "Other",
+  "reportDescriptionLabel": "Details",
+  "reportDescriptionHint": "Describe the issue you encountered...",
+  "reportDescriptionRequired": "Please describe the issue.",
+  "submitReport": "Submit report",
+  "reportSubmitted": "Report submitted. Thanks for helping the community.",
+  "reportSubmitFailed": "Could not submit report: {error}",
+  "@reportSubmitFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "sharing_via": "Sharing \"{destination}\" via {platform}...",
   "@sharing_via": {
     "placeholders": {
@@ -473,6 +496,11 @@
   "budget_cheap": "Cheap",
   "budget_medium": "Medium",
   "budget_luxury": "Luxury",
+  "budget_daily_per_person": "Estimated budget per person per day",
+  "budget_daily_estimate_note": "Destinations without an exact estimate use the legacy budget level.",
+  "budget_daily_under_500k": "Under VND 500,000/person/day",
+  "budget_daily_500k_to_1_5m": "VND 500,000–1,500,000/person/day",
+  "budget_daily_over_1_5m": "Over VND 1,500,000/person/day",
   "budget_total": "Total",
   "budget_per_day": "Per Day",
   "couple": "Couple",
@@ -491,6 +519,7 @@
   "noFavoritesYet": "No favorite trips yet",
   "noTripsThisMonth": "No trips found for this month",
   "noTripsLastMonth": "No trips found for last month",
+  "noTripsInSelectedMonth": "No trips found for the selected month",
   "all": "All",
   "@likes_count": {
     "placeholders": {

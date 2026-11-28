@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:travel_app/core/extensions/context_l10n.dart';
 import 'package:travel_app/core/extensions/context_theme.dart';
+import 'package:travel_app/features/discovery/providers/discovery_providers.dart';
 import 'package:travel_app/features/search/providers/search_filter_provider.dart';
+import 'package:travel_app/shared/models/destination_model.dart';
 
 class FilterBottomSheet extends ConsumerWidget {
   const FilterBottomSheet({super.key});
@@ -12,6 +14,38 @@ class FilterBottomSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final filter = ref.watch(searchFilterProvider);
     final notifier = ref.read(searchFilterProvider.notifier);
+    final catalog =
+        ref.watch(catalogDestinationsProvider).asData?.value ??
+        const <DestinationModel>[];
+    final results = ref.watch(destinationSearchResultsProvider);
+    final categories = _buildOptions(
+      context,
+      catalog.map((destination) => destination.category),
+      const [
+        'Biển',
+        'Núi',
+        'Thành phố',
+        'Văn hóa',
+        'Nghỉ dưỡng',
+        'Mạo hiểm',
+        'Thiên nhiên',
+      ],
+    );
+    const budgets = [
+      'budget_under_500k',
+      'budget_500k_to_1_5m',
+      'budget_over_1_5m',
+    ];
+    final suitableFor = _buildOptions(
+      context,
+      catalog.expand((destination) => destination.suitableFor),
+      const ['Gia đình', 'Cặp đôi', 'Nhóm bạn', 'Solo'],
+    );
+    final seasons = _buildOptions(
+      context,
+      catalog.expand((destination) => destination.bestTimeToVisit),
+      const ['Xuân', 'Hạ', 'Thu', 'Đông'],
+    );
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
@@ -68,7 +102,7 @@ class FilterBottomSheet extends ConsumerWidget {
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: ['Biển', 'Núi', 'Thành phố', 'Văn hóa'].map((c) {
+                    children: categories.map((c) {
                       final isSelected = filter.selectedCategories.contains(c);
                       return _buildFilterChip(
                         label: _getLocalizedLabel(context, c),
@@ -81,12 +115,23 @@ class FilterBottomSheet extends ConsumerWidget {
                   const SizedBox(height: 24),
 
                   // Budget Level
-                  _buildSectionHeader(context, context.l10n.budget_level_title),
+                  _buildSectionHeader(
+                    context,
+                    context.l10n.budget_daily_per_person,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.l10n.budget_daily_estimate_note,
+                    style: GoogleFonts.beVietnamPro(
+                      fontSize: 12,
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: ['Giá rẻ', 'Trung bình', 'Cao cấp'].map((b) {
+                    children: budgets.map((b) {
                       final isSelected = filter.selectedBudgets.contains(b);
                       return _buildFilterChip(
                         label: _getLocalizedLabel(context, b),
@@ -104,7 +149,7 @@ class FilterBottomSheet extends ConsumerWidget {
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: ['Gia đình', 'Cặp đôi', 'Nhóm bạn', 'Solo'].map((f) {
+                    children: suitableFor.map((f) {
                       final isSelected = filter.selectedSuitableFor.contains(f);
                       return _buildFilterChip(
                         label: _getLocalizedLabel(context, f),
@@ -117,12 +162,15 @@ class FilterBottomSheet extends ConsumerWidget {
                   const SizedBox(height: 24),
 
                   // Seasons
-                  _buildSectionHeader(context, context.l10n.travel_season_title),
+                  _buildSectionHeader(
+                    context,
+                    context.l10n.travel_season_title,
+                  ),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: ['Xuân', 'Hạ', 'Thu', 'Đông'].map((s) {
+                    children: seasons.map((s) {
                       final isSelected = filter.selectedSeasons.contains(s);
                       return _buildFilterChip(
                         label: _getLocalizedLabel(context, s),
@@ -140,7 +188,10 @@ class FilterBottomSheet extends ConsumerWidget {
                     children: [
                       _buildSectionHeader(context, context.l10n.max_stay),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.blue.withAlpha(25),
                           borderRadius: BorderRadius.circular(20),
@@ -189,7 +240,9 @@ class FilterBottomSheet extends ConsumerWidget {
                     onPressed: () => notifier.clearFilters(),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       side: BorderSide(color: context.colors.outlineVariant),
                     ),
                     child: Text(
@@ -224,10 +277,14 @@ class FilterBottomSheet extends ConsumerWidget {
                         backgroundColor: Colors.transparent,
                         shadowColor: Colors.transparent,
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                       child: Text(
-                        context.l10n.apply,
+                        results.asData == null
+                            ? context.l10n.apply
+                            : '${context.l10n.apply} (${results.asData!.value.length})',
                         style: GoogleFonts.beVietnamPro(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -245,6 +302,29 @@ class FilterBottomSheet extends ConsumerWidget {
     );
   }
 
+  List<String> _buildOptions(
+    BuildContext context,
+    Iterable<String?> values,
+    List<String> defaults,
+  ) {
+    final options = <String>{...defaults};
+    for (final value in values) {
+      if (value?.trim().isNotEmpty == true) options.add(value!.trim());
+    }
+
+    final uniqueByLabel = <String, String>{};
+    for (final option in options) {
+      final label = _getLocalizedLabel(context, option);
+      uniqueByLabel.putIfAbsent(label.toLowerCase(), () => option);
+    }
+    return uniqueByLabel.values.toList()..sort(
+      (a, b) => _getLocalizedLabel(
+        context,
+        a,
+      ).compareTo(_getLocalizedLabel(context, b)),
+    );
+  }
+
   Widget _buildSectionHeader(BuildContext context, String title) {
     return Text(
       title,
@@ -258,36 +338,87 @@ class FilterBottomSheet extends ConsumerWidget {
 
   String _getLocalizedLabel(BuildContext context, String value) {
     final l10n = context.l10n;
-    switch (value) {
-      case 'Biển':
+    switch (value.toLowerCase()) {
+      case 'biển':
+      case 'beach':
+      case 'beaches':
+      case 'sea':
         return l10n.cat_beach;
-      case 'Núi':
+      case 'núi':
+      case 'mountain':
+      case 'mountains':
         return l10n.cat_mountain;
-      case 'Thành phố':
+      case 'thành phố':
+      case 'city':
+      case 'urban':
         return l10n.cat_city;
-      case 'Văn hóa':
+      case 'văn hóa':
+      case 'culture':
+      case 'historical':
         return l10n.cat_culture;
-      case 'Giá rẻ':
+      case 'nghỉ dưỡng':
+      case 'resort':
+      case 'relaxation':
+        return l10n.cat_resort;
+      case r'$':
+      case 'cheap':
+      case 'low':
+      case 'budget':
         return l10n.budget_cheap;
-      case 'Trung bình':
+      case r'$$':
+      case 'medium':
+      case 'moderate':
         return l10n.budget_medium;
-      case 'Cao cấp':
+      case r'$$$':
+      case 'luxury':
+      case 'high':
         return l10n.budget_luxury;
-      case 'Gia đình':
+      case 'budget_under_500k':
+        return l10n.budget_daily_under_500k;
+      case 'budget_500k_to_1_5m':
+        return l10n.budget_daily_500k_to_1_5m;
+      case 'budget_over_1_5m':
+        return l10n.budget_daily_over_1_5m;
+      case 'giá rẻ':
+        return l10n.budget_cheap;
+      case 'trung bình':
+        return l10n.budget_medium;
+      case 'cao cấp':
+        return l10n.budget_luxury;
+      case 'gia đình':
+      case 'family':
+      case 'families':
         return l10n.family;
-      case 'Cặp đôi':
+      case 'cặp đôi':
+      case 'couple':
+      case 'couples':
         return l10n.couple;
-      case 'Nhóm bạn':
+      case 'nhóm bạn':
+      case 'friends':
+      case 'friend group':
         return l10n.friends;
-      case 'Solo':
+      case 'solo':
+      case 'alone':
+      case 'cá nhân':
         return l10n.solo;
-      case 'Xuân':
+      case 'quanh nam':
+      case 'quanh năm':
+      case 'all year':
+      case 'year round':
+      case 'all seasons':
+        return l10n.flexible;
+      case 'xuân':
+      case 'spring':
         return l10n.spring;
-      case 'Hạ':
+      case 'hạ':
+      case 'summer':
         return l10n.summer;
-      case 'Thu':
+      case 'thu':
+      case 'autumn':
+      case 'fall':
         return l10n.autumn;
-      case 'Đông':
+      case 'đông':
+      case 'winter':
         return l10n.winter;
       default:
         return value;

@@ -4,7 +4,10 @@ import 'brand_icon.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:travel_app/core/extensions/context_l10n.dart';
 import 'package:travel_app/core/extensions/context_theme.dart';
+import 'package:travel_app/core/services/report_service.dart';
 import 'package:travel_app/shared/models/destination_model.dart';
+
+import 'report_dialog.dart';
 
 class ShareBottomSheet extends StatelessWidget {
   final DestinationModel destination;
@@ -133,11 +136,16 @@ class ShareBottomSheet extends StatelessWidget {
                   context,
                   icon: Icons.flag_outlined,
                   label: l10n.report,
-                  onTap: () {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l10n.thanks_feedback)),
+                  onTap: () async {
+                    final submitted = await ReportDialog.show(
+                      context,
+                      targetType: ReportTargetType.destination,
+                      targetId: destination.id,
+                      targetName: destination.name,
                     );
+                    if (submitted && context.mounted) {
+                      Navigator.pop(context);
+                    }
                   },
                 ),
                 _buildActionItem(

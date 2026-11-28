@@ -26,8 +26,10 @@ import '../../../core/common/app_dialog.dart';
 import '../../../core/common/async_view.dart';
 import '../../../core/enums/trip_status.dart';
 import '../../../core/extensions/context_l10n.dart';
+import '../../../core/services/report_service.dart';
 import '../../../core/extensions/context_snackbar.dart';
 import '../../../core/extensions/context_theme.dart';
+import '../../../shared/widgets/report_dialog.dart';
 import '../../settings/provider/settings_provider.dart';
 import '../provider/user_trips_provider.dart';
 import '../../auth/provider/auth_providers.dart';
@@ -361,6 +363,29 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
             }
           },
         ),
+        if (trip.userId != ref.watch(userInfoProvider)?.uid)
+          IconButton(
+            tooltip: context.l10n.report,
+            icon: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(
+                color: Colors.black26,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.flag_outlined,
+                size: 20,
+                color: Colors.white,
+              ),
+            ),
+            onPressed: () => ReportDialog.show(
+              context,
+              targetType: ReportTargetType.trip,
+              targetId: trip.travelId,
+              targetName: trip.destination,
+              targetOwnerId: trip.userId,
+            ),
+          ),
         if (trip.userId == ref.watch(userInfoProvider)?.uid) ...[
           IconButton(
             icon: Container(

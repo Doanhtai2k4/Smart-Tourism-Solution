@@ -159,6 +159,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get lastMonth => 'Tháng trước';
 
   @override
+  String get previousMonth => 'Tháng trước đó';
+
+  @override
+  String get nextMonth => 'Tháng sau';
+
+  @override
+  String get selectMonth => 'Chọn tháng';
+
+  @override
   String get noTripsYet => 'Chưa có chuyến đi nào';
 
   @override
@@ -1061,6 +1070,48 @@ class AppLocalizationsVi extends AppLocalizations {
   String get thanks_feedback => 'Cảm ơn bạn đã phản hồi!';
 
   @override
+  String get reportItemTitle => 'Báo cáo nội dung';
+
+  @override
+  String get reportReasonLabel => 'Lý do báo cáo';
+
+  @override
+  String get reportReasonIncorrectInfo => 'Thông tin không chính xác';
+
+  @override
+  String get reportReasonInappropriate => 'Nội dung không phù hợp';
+
+  @override
+  String get reportReasonSafety => 'Vấn đề an toàn';
+
+  @override
+  String get reportReasonSpam => 'Spam hoặc quảng cáo';
+
+  @override
+  String get reportReasonOther => 'Khác';
+
+  @override
+  String get reportDescriptionLabel => 'Mô tả chi tiết';
+
+  @override
+  String get reportDescriptionHint =>
+      'Cho chúng tôi biết vấn đề bạn gặp phải...';
+
+  @override
+  String get reportDescriptionRequired => 'Vui lòng mô tả vấn đề.';
+
+  @override
+  String get submitReport => 'Gửi báo cáo';
+
+  @override
+  String get reportSubmitted => 'Đã gửi báo cáo. Cảm ơn bạn đã giúp cộng đồng.';
+
+  @override
+  String reportSubmitFailed(String error) {
+    return 'Không gửi được báo cáo: $error';
+  }
+
+  @override
   String sharing_via(String destination, String platform) {
     return 'Đang chia sẻ \"$destination\" qua $platform...';
   }
@@ -1230,6 +1281,22 @@ class AppLocalizationsVi extends AppLocalizations {
   String get budget_luxury => 'Cao cấp';
 
   @override
+  String get budget_daily_per_person => 'Ngân sách ước tính/người/ngày';
+
+  @override
+  String get budget_daily_estimate_note =>
+      'Địa điểm chưa có số tiền cụ thể sẽ dùng mức ngân sách cũ để ước tính.';
+
+  @override
+  String get budget_daily_under_500k => 'Dưới 500.000đ/người/ngày';
+
+  @override
+  String get budget_daily_500k_to_1_5m => '500.000–1.500.000đ/người/ngày';
+
+  @override
+  String get budget_daily_over_1_5m => 'Trên 1.500.000đ/người/ngày';
+
+  @override
   String get budget_total => 'Tổng cộng';
 
   @override
@@ -1286,6 +1353,10 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get noTripsLastMonth => 'Không có chuyến đi nào trong tháng trước';
+
+  @override
+  String get noTripsInSelectedMonth =>
+      'Không có chuyến đi nào trong tháng được chọn';
 
   @override
   String get all => 'Tất cả';

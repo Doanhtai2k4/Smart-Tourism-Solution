@@ -53,6 +53,7 @@ DestinationModel _$DestinationModelFromJson(Map<String, dynamic> json) =>
               .toList() ??
           const [],
       budgetLevel: json['budgetLevel'] as String?,
+      estimatedDailyBudget: (json['estimatedDailyBudget'] as num?)?.toInt(),
       idealDuration: (json['idealDuration'] as num?)?.toInt(),
       searchKeywords:
           (json['searchKeywords'] as List<dynamic>?)
@@ -90,6 +91,7 @@ Map<String, dynamic> _$DestinationModelToJson(DestinationModel instance) =>
       'bestTimeToVisit': instance.bestTimeToVisit,
       'topActivities': instance.topActivities,
       'budgetLevel': instance.budgetLevel,
+      'estimatedDailyBudget': instance.estimatedDailyBudget,
       'idealDuration': instance.idealDuration,
       'searchKeywords': instance.searchKeywords,
     };

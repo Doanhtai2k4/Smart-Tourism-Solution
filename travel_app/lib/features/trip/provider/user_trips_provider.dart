@@ -7,6 +7,7 @@ import '../../auth/provider/auth_providers.dart';
 import '../../settings/provider/settings_provider.dart';
 import '../model/month_this_count.dart';
 import '../repository/user_trips_repository.dart';
+import '../utils/month_trip_utils.dart';
 
 part 'user_trips_provider.g.dart';
 
@@ -144,20 +145,14 @@ AsyncValue<MonthTripCount> monthTripCount(Ref ref) {
     error: (e, st) => AsyncValue.error(e, st),
     data: (trips) {
       final now = DateTime.now();
-
-      final thisMonthStart = DateTime(now.year, now.month, 1);
-      final lastMonthStart = DateTime(now.year, now.month - 1, 1);
-      final lastMonthEnd = DateTime(now.year, now.month, 0);
-
-      final thisMonthCount = trips.where((trip) {
-        return trip.startDate.isAfter(thisMonthStart) ||
-            trip.startDate.isAtSameMomentAs(thisMonthStart);
-      }).length;
-
-      final lastMonthCount = trips.where((trip) {
-        return trip.startDate.isAfter(lastMonthStart) &&
-            trip.startDate.isBefore(lastMonthEnd);
-      }).length;
+      final thisMonthCount = tripsStartingInMonth(
+        trips,
+        DateTime(now.year, now.month),
+      ).length;
+      final lastMonthCount = tripsStartingInMonth(
+        trips,
+        DateTime(now.year, now.month - 1),
+      ).length;
 
       return AsyncValue.data(
         MonthTripCount(thisMonth: thisMonthCount, lastMonth: lastMonthCount),

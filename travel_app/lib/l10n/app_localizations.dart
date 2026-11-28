@@ -398,6 +398,24 @@ abstract class AppLocalizations {
   /// **'Last Month'**
   String get lastMonth;
 
+  /// No description provided for @previousMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous month'**
+  String get previousMonth;
+
+  /// No description provided for @nextMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Next month'**
+  String get nextMonth;
+
+  /// No description provided for @selectMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose month'**
+  String get selectMonth;
+
   /// No description provided for @noTripsYet.
   ///
   /// In en, this message translates to:
@@ -2168,6 +2186,84 @@ abstract class AppLocalizations {
   /// **'Thank you for your feedback!'**
   String get thanks_feedback;
 
+  /// No description provided for @reportItemTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Report content'**
+  String get reportItemTitle;
+
+  /// No description provided for @reportReasonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason for report'**
+  String get reportReasonLabel;
+
+  /// No description provided for @reportReasonIncorrectInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect information'**
+  String get reportReasonIncorrectInfo;
+
+  /// No description provided for @reportReasonInappropriate.
+  ///
+  /// In en, this message translates to:
+  /// **'Inappropriate content'**
+  String get reportReasonInappropriate;
+
+  /// No description provided for @reportReasonSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety concern'**
+  String get reportReasonSafety;
+
+  /// No description provided for @reportReasonSpam.
+  ///
+  /// In en, this message translates to:
+  /// **'Spam or advertising'**
+  String get reportReasonSpam;
+
+  /// No description provided for @reportReasonOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get reportReasonOther;
+
+  /// No description provided for @reportDescriptionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get reportDescriptionLabel;
+
+  /// No description provided for @reportDescriptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the issue you encountered...'**
+  String get reportDescriptionHint;
+
+  /// No description provided for @reportDescriptionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please describe the issue.'**
+  String get reportDescriptionRequired;
+
+  /// No description provided for @submitReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit report'**
+  String get submitReport;
+
+  /// No description provided for @reportSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Report submitted. Thanks for helping the community.'**
+  String get reportSubmitted;
+
+  /// No description provided for @reportSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not submit report: {error}'**
+  String reportSubmitFailed(String error);
+
   /// No description provided for @sharing_via.
   ///
   /// In en, this message translates to:
@@ -2480,6 +2576,36 @@ abstract class AppLocalizations {
   /// **'Luxury'**
   String get budget_luxury;
 
+  /// No description provided for @budget_daily_per_person.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated budget per person per day'**
+  String get budget_daily_per_person;
+
+  /// No description provided for @budget_daily_estimate_note.
+  ///
+  /// In en, this message translates to:
+  /// **'Destinations without an exact estimate use the legacy budget level.'**
+  String get budget_daily_estimate_note;
+
+  /// No description provided for @budget_daily_under_500k.
+  ///
+  /// In en, this message translates to:
+  /// **'Under VND 500,000/person/day'**
+  String get budget_daily_under_500k;
+
+  /// No description provided for @budget_daily_500k_to_1_5m.
+  ///
+  /// In en, this message translates to:
+  /// **'VND 500,000–1,500,000/person/day'**
+  String get budget_daily_500k_to_1_5m;
+
+  /// No description provided for @budget_daily_over_1_5m.
+  ///
+  /// In en, this message translates to:
+  /// **'Over VND 1,500,000/person/day'**
+  String get budget_daily_over_1_5m;
+
   /// No description provided for @budget_total.
   ///
   /// In en, this message translates to:
@@ -2587,6 +2713,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No trips found for last month'**
   String get noTripsLastMonth;
+
+  /// No description provided for @noTripsInSelectedMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'No trips found for the selected month'**
+  String get noTripsInSelectedMonth;
 
   /// No description provided for @all.
   ///

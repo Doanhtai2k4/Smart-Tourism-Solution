@@ -22,11 +22,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   void initState() {
     super.initState();
     _searchController = TextEditingController(text: widget.initialQuery);
-    
+
     // Đặt query ban đầu vào provider ngay khi khởi tạo
     if (widget.initialQuery != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(searchFilterProvider.notifier).updateQuery(widget.initialQuery!);
+        ref
+            .read(searchFilterProvider.notifier)
+            .updateQuery(widget.initialQuery!);
       });
     }
   }
@@ -39,6 +41,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String>(
+      searchFilterProvider.select((filter) => filter.searchQuery),
+      (previous, next) {
+        if (_searchController.text != next) {
+          _searchController.value = TextEditingValue(
+            text: next,
+            selection: TextSelection.collapsed(offset: next.length),
+          );
+        }
+      },
+    );
     final searchResults = ref.watch(destinationSearchResultsProvider);
 
     return Scaffold(
@@ -72,12 +85,35 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ),
                     child: TextField(
                       controller: _searchController,
-                      onChanged: (val) => ref.read(searchFilterProvider.notifier).updateQuery(val),
-                      decoration: const InputDecoration(
-                        hintText: 'Bạn muốn đi đâu?',
-                        border: InputBorder.none,
-                        icon: Icon(Icons.search, color: Colors.blue),
-                      ),
+                      onChanged: (val) => ref
+                          .read(searchFilterProvider.notifier)
+                          .updateQuery(val),
+                      decoration:
+                          const InputDecoration(
+                            hintText: 'Bạn muốn đi đâu?',
+                            border: InputBorder.none,
+                            icon: Icon(Icons.search, color: Colors.blue),
+                          ).copyWith(
+                            suffixIcon:
+                                ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: _searchController,
+                                  builder: (context, value, child) {
+                                    if (value.text.isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return IconButton(
+                                      tooltip: 'Xóa nội dung tìm kiếm',
+                                      icon: const Icon(Icons.close),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        ref
+                                            .read(searchFilterProvider.notifier)
+                                            .clearQuery();
+                                      },
+                                    );
+                                  },
+                                ),
+                          ),
                     ),
                   ),
                 ),
@@ -105,7 +141,24 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             child: searchResults.when(
               data: (destinations) {
                 if (destinations.isEmpty) {
-                  return const Center(child: Text('Không tìm thấy địa điểm nào phù hợp!'));
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Không tìm thấy địa điểm nào phù hợp!'),
+                        if (ref.read(searchFilterProvider).hasActiveSearch)
+                          TextButton(
+                            onPressed: () {
+                              ref
+                                  .read(searchFilterProvider.notifier)
+                                  .resetAll();
+                              _searchController.clear();
+                            },
+                            child: const Text('Xóa tìm kiếm và bộ lọc'),
+                          ),
+                      ],
+                    ),
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
@@ -114,7 +167,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     final dest = destinations[index];
                     return DestinationListItem(
                       destination: dest,
-                      onTap: () => context.pushNamed(RouteNames.discoveryDetail, extra: dest),
+                      onTap: () => context.pushNamed(
+                        RouteNames.discoveryDetail,
+                        extra: dest,
+                      ),
                     );
                   },
                 );

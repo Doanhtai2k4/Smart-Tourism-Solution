@@ -41,6 +41,51 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // User-submitted reports are visible and manageable only by admins.
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll([
+          'reporterId', 'reporterName', 'targetType', 'targetId',
+          'targetName', 'reasonCode', 'reasonLabel', 'description',
+          'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'reporterId', 'reporterName', 'targetType', 'targetId',
+          'targetName', 'targetSubId', 'targetOwnerId', 'reasonCode',
+          'reasonLabel', 'description', 'status', 'adminNote',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'new'
+        && request.resource.data.targetType in ['destination', 'trip', 'review']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() > 0
+        && request.resource.data.targetName is string
+        && request.resource.data.targetName.size() <= 200
+        && request.resource.data.reporterName is string
+        && request.resource.data.reporterName.size() <= 120
+        && request.resource.data.reasonCode is string
+        && request.resource.data.reasonCode in [
+          'incorrect_info', 'inappropriate_content', 'safety_concern',
+          'spam', 'other'
+        ]
+        && request.resource.data.reasonLabel is string
+        && request.resource.data.reasonLabel.size() <= 100
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 1000
+        && (!('targetSubId' in request.resource.data)
+          || request.resource.data.targetSubId is string)
+        && (!('targetOwnerId' in request.resource.data)
+          || request.resource.data.targetOwnerId is string)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow read: if isAdmin()
+        || (request.auth != null && resource.data.reporterId == request.auth.uid);
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
     // 5. User Profiles & General User Data
     match /users/{userId} {
       allow read: if request.auth != null;
@@ -48,7 +93,26 @@ service cloud.firestore {
       
       // Sub-collection notifications
       match /notifications/{notificationId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, update, delete: if request.auth != null
+          && request.auth.uid == userId;
+        allow create: if (request.auth != null && request.auth.uid == userId)
+          || (isAdmin()
+            && request.resource.data.keys().hasAll([
+              'title', 'body', 'type', 'timestamp', 'isRead', 'reportId'
+            ])
+            && request.resource.data.keys().hasOnly([
+              'title', 'body', 'type', 'timestamp', 'isRead', 'reportId'
+            ])
+            && request.resource.data.title is string
+            && request.resource.data.title.size() <= 120
+            && request.resource.data.body is string
+            && request.resource.data.body.size() <= 1500
+            && request.resource.data.type == 'report_update'
+            && request.resource.data.timestamp == request.time
+            && request.resource.data.isRead == false
+            && request.resource.data.reportId is string
+            && request.resource.data.reportId.size() > 0
+            && request.resource.data.reportId.size() <= 200);
       }
     }
 

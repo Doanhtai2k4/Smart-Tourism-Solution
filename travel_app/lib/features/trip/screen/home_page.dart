@@ -10,6 +10,7 @@ import 'package:travel_app/features/trip/screen/widgets/month_widget.dart';
 import '../../../core/common/app_error_state.dart';
 import '../../../core/common/empty_state.dart';
 import '../../../core/extensions/context_theme.dart';
+import '../../../shared/models/travel_db_model.dart';
 import '../../../shared/widgets/trip_card.dart';
 import '../model/month_this_count.dart';
 import '../provider/user_trips_provider.dart';
@@ -58,7 +59,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     try {
       final now = DateTime.now();
       final threeDaysLater = now.add(const Duration(days: 3));
-      
+
       final querySnapshot = await FirebaseFirestore.instance
           .collection('trips')
           .where(
@@ -70,7 +71,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           .where('startDate', isGreaterThanOrEqualTo: now.toIso8601String())
           .where('startDate', isLessThanOrEqualTo: threeDaysLater.toIso8601String())
           .get();
- 
+
       if (querySnapshot.docs.isNotEmpty) {
         final notificationService = NotificationService();
         for (var doc in querySnapshot.docs) {
@@ -107,7 +108,10 @@ class _HomePageState extends ConsumerState<HomePage> {
       body: CustomScrollView(
         slivers: [
           const _AppBarWidget(),
-          _HeaderWidget(monthCountAsync: monthCountAsync),
+          _HeaderWidget(
+            monthCountAsync: monthCountAsync,
+            usersTripsAsync: usersTrip,
+          ),
           _JoinTripButton(onJoin: () => _showJoinTripDialog(context)),
           _TripsListWidget(usersTrip: usersTrip),
         ],
@@ -170,8 +174,6 @@ class _JoinTripButton extends StatelessWidget {
     );
   }
 }
-
-
 
 /// Extracted AppBar widget - only rebuilds when necessary
 class _AppBarWidget extends StatelessWidget {
@@ -288,11 +290,15 @@ class NotificationIconBadge extends ConsumerWidget {
   }
 }
 
-/// Extracted Header widget - only rebuilds when monthCountAsync changes
+/// Shows the monthly summary and passes through loaded trips for month details.
 class _HeaderWidget extends StatelessWidget {
   final AsyncValue<MonthTripCount> monthCountAsync;
+  final AsyncValue<List<TravelDbModel>> usersTripsAsync;
 
-  const _HeaderWidget({required this.monthCountAsync});
+  const _HeaderWidget({
+    required this.monthCountAsync,
+    required this.usersTripsAsync,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +311,11 @@ class _HeaderWidget extends StatelessWidget {
             const SizedBox(height: 8),
             AsyncView(
               value: monthCountAsync,
-              builder: (count) => MonthWidget(count.thisMonth, count.lastMonth),
+              builder: (monthCount) => MonthWidget(
+                thisMonthTrips: monthCount.thisMonth,
+                lastMonthTrips: monthCount.lastMonth,
+                trips: usersTripsAsync.asData?.value ?? const [],
+              ),
             ),
             const SizedBox(height: 20),
             Text(
@@ -324,7 +334,7 @@ class _HeaderWidget extends StatelessWidget {
 
 /// Extracted TripsList widget - only rebuilds when usersTrip changes
 class _TripsListWidget extends StatelessWidget {
-  final AsyncValue<List<dynamic>> usersTrip;
+  final AsyncValue<List<TravelDbModel>> usersTrip;
 
   const _TripsListWidget({required this.usersTrip});
 

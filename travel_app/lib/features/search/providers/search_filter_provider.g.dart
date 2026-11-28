@@ -101,4 +101,4 @@ final class DestinationSearchResultsProvider
 }
 
 String _$destinationSearchResultsHash() =>
-    r'ce89ae819177e1f358422d53636f458541f2eeed';
+    r'2b19d65e7c7fb2e82535480d9b2c931bec7a4756';

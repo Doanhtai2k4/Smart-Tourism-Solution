@@ -53,13 +53,280 @@ class FilterCriteria extends Equatable {
 
   @override
   List<Object?> get props => [
-        searchQuery,
-        selectedCategories,
-        selectedBudgets,
-        selectedSeasons,
-        selectedSuitableFor,
-        maxDuration,
-      ];
+    searchQuery,
+    selectedCategories,
+    selectedBudgets,
+    selectedSeasons,
+    selectedSuitableFor,
+    maxDuration,
+  ];
+}
+
+String _normalizeSearchText(String value) {
+  const diacritics = {
+    'à': 'a',
+    'á': 'a',
+    'ạ': 'a',
+    'ả': 'a',
+    'ã': 'a',
+    'â': 'a',
+    'ầ': 'a',
+    'ấ': 'a',
+    'ậ': 'a',
+    'ẩ': 'a',
+    'ẫ': 'a',
+    'ă': 'a',
+    'ằ': 'a',
+    'ắ': 'a',
+    'ặ': 'a',
+    'ẳ': 'a',
+    'ẵ': 'a',
+    'è': 'e',
+    'é': 'e',
+    'ẹ': 'e',
+    'ẻ': 'e',
+    'ẽ': 'e',
+    'ê': 'e',
+    'ề': 'e',
+    'ế': 'e',
+    'ệ': 'e',
+    'ể': 'e',
+    'ễ': 'e',
+    'ì': 'i',
+    'í': 'i',
+    'ị': 'i',
+    'ỉ': 'i',
+    'ĩ': 'i',
+    'ò': 'o',
+    'ó': 'o',
+    'ọ': 'o',
+    'ỏ': 'o',
+    'õ': 'o',
+    'ô': 'o',
+    'ồ': 'o',
+    'ố': 'o',
+    'ộ': 'o',
+    'ổ': 'o',
+    'ỗ': 'o',
+    'ơ': 'o',
+    'ờ': 'o',
+    'ớ': 'o',
+    'ợ': 'o',
+    'ở': 'o',
+    'ỡ': 'o',
+    'ù': 'u',
+    'ú': 'u',
+    'ụ': 'u',
+    'ủ': 'u',
+    'ũ': 'u',
+    'ư': 'u',
+    'ừ': 'u',
+    'ứ': 'u',
+    'ự': 'u',
+    'ử': 'u',
+    'ữ': 'u',
+    'ỳ': 'y',
+    'ý': 'y',
+    'ỵ': 'y',
+    'ỷ': 'y',
+    'ỹ': 'y',
+    'đ': 'd',
+  };
+  final normalized = value.trim().toLowerCase();
+  return String.fromCharCodes(
+    normalized.runes.map((rune) {
+      final replacement = diacritics[String.fromCharCode(rune)];
+      return replacement?.codeUnitAt(0) ?? rune;
+    }),
+  ).replaceAll(RegExp(r'\s+'), ' ');
+}
+
+String _categoryKey(String value) {
+  switch (_normalizeSearchText(value)) {
+    case 'beach':
+    case 'beaches':
+    case 'bai bien':
+    case 'sea':
+      return 'bien';
+    case 'mountain':
+    case 'mountains':
+      return 'nui';
+    case 'city':
+    case 'urban':
+      return 'thanh pho';
+    case 'culture':
+    case 'historical':
+      return 'van hoa';
+    case 'resort':
+    case 'relaxation':
+      return 'nghi duong';
+    case 'adventure':
+      return 'mao hiem';
+    case 'nature':
+      return 'thien nhien';
+    default:
+      return _normalizeSearchText(value);
+  }
+}
+
+String _budgetKey(String value) {
+  final normalized = _normalizeSearchText(value);
+  if (['\$', 'cheap', 'low', 'gia re', 'budget'].contains(normalized)) {
+    return 'cheap';
+  }
+  if ([
+    '\$\$',
+    'medium',
+    'moderate',
+    'trung binh',
+    'standard',
+  ].contains(normalized)) {
+    return 'medium';
+  }
+  if (['\$\$\$', 'luxury', 'high', 'cao cap'].contains(normalized)) {
+    return 'luxury';
+  }
+  return normalized;
+}
+
+String? _budgetBand(DestinationModel destination) {
+  final estimatedBudget = destination.estimatedDailyBudget;
+  if (estimatedBudget != null) {
+    if (estimatedBudget < 500000) return 'budget_under_500k';
+    if (estimatedBudget <= 1500000) return 'budget_500k_to_1_5m';
+    return 'budget_over_1_5m';
+  }
+
+  switch (_budgetKey(destination.budgetLevel ?? '')) {
+    case 'cheap':
+      return 'budget_under_500k';
+    case 'medium':
+      return 'budget_500k_to_1_5m';
+    case 'luxury':
+      return 'budget_over_1_5m';
+    default:
+      return null;
+  }
+}
+
+String _suitableForKey(String value) {
+  switch (_normalizeSearchText(value)) {
+    case 'family':
+    case 'families':
+    case 'gia dinh':
+      return 'family';
+    case 'couple':
+    case 'couples':
+    case 'cap doi':
+      return 'couple';
+    case 'friends':
+    case 'friend group':
+    case 'nhom ban':
+      return 'friends';
+    case 'solo':
+    case 'alone':
+    case 'ca nhan':
+      return 'solo';
+    default:
+      return _normalizeSearchText(value);
+  }
+}
+
+String _seasonKey(String value) {
+  final normalized = _normalizeSearchText(value);
+  switch (normalized) {
+    case 'xuan':
+    case 'spring':
+      return 'spring';
+    case 'ha':
+    case 'summer':
+      return 'summer';
+    case 'thu':
+    case 'autumn':
+    case 'fall':
+      return 'autumn';
+    case 'dong':
+    case 'winter':
+      return 'winter';
+    case 'quanh nam':
+    case 'all year':
+    case 'year round':
+    case 'all seasons':
+      return 'all';
+    default:
+      return normalized;
+  }
+}
+
+bool destinationMatchesFilters(
+  DestinationModel destination,
+  FilterCriteria filters,
+) {
+  final query = _normalizeSearchText(filters.searchQuery);
+  if (query.isNotEmpty) {
+    final searchableText = [
+      destination.name,
+      destination.nameLowerCase,
+      destination.province ?? '',
+      destination.country,
+      destination.address ?? '',
+      destination.description,
+      destination.category ?? '',
+      ...destination.tags,
+      ...destination.searchKeywords,
+      ...destination.topActivities,
+    ].map(_normalizeSearchText);
+
+    if (!searchableText.any((value) => value.contains(query))) return false;
+  }
+
+  if (filters.selectedCategories.isNotEmpty) {
+    final categories = [
+      if (destination.category != null) destination.category!,
+      ...destination.tags,
+    ].map(_categoryKey).toSet();
+    if (!filters.selectedCategories
+        .map(_categoryKey)
+        .any(categories.contains)) {
+      return false;
+    }
+  }
+
+  if (filters.selectedBudgets.isNotEmpty) {
+    final budgetBand = _budgetBand(destination);
+    if (budgetBand == null || !filters.selectedBudgets.contains(budgetBand)) {
+      return false;
+    }
+  }
+
+  if (filters.selectedSeasons.isNotEmpty) {
+    final seasons = destination.bestTimeToVisit.map(_seasonKey).toSet();
+    final isAvailableYearRound = seasons.contains('all');
+    final hasMatchingSeason = filters.selectedSeasons
+        .map(_seasonKey)
+        .any(
+          (season) => season == 'all'
+              ? isAvailableYearRound
+              : isAvailableYearRound || seasons.contains(season),
+        );
+    if (!hasMatchingSeason) return false;
+  }
+
+  if (filters.selectedSuitableFor.isNotEmpty) {
+    final suitableFor = destination.suitableFor.map(_suitableForKey).toSet();
+    if (!filters.selectedSuitableFor
+        .map(_suitableForKey)
+        .any(suitableFor.contains)) {
+      return false;
+    }
+  }
+
+  if (filters.maxDuration < 14) {
+    final duration = destination.idealDuration;
+    if (duration == null || duration > filters.maxDuration) return false;
+  }
+
+  return true;
 }
 
 @riverpod
@@ -140,50 +407,7 @@ Future<List<DestinationModel>> destinationSearchResults(Ref ref) async {
 
   if (catalog.isEmpty) return [];
 
-  return catalog.where((dest) {
-    // 1. Text Search Matching (Name, Province, Category, Tags, Keywords)
-    if (filters.searchQuery.isNotEmpty) {
-      final query = filters.searchQuery.toLowerCase();
-      final inName = dest.name.toLowerCase().contains(query);
-      final inProvince = (dest.province ?? '').toLowerCase().contains(query);
-      final inCategory = (dest.category ?? '').toLowerCase().contains(query);
-      final inTags = dest.tags.any((tag) => tag.toLowerCase().contains(query));
-      final inKeywords = dest.searchKeywords.any((kw) => kw.toLowerCase().contains(query));
-      
-      if (!inName && !inProvince && !inCategory && !inTags && !inKeywords) return false;
-    }
-
-    // 2. Filter by Category
-    if (filters.selectedCategories.isNotEmpty) {
-      if (!filters.selectedCategories.contains(dest.category)) return false;
-    }
-
-    // 3. Filter by Budget Level
-    if (filters.selectedBudgets.isNotEmpty) {
-      if (!filters.selectedBudgets.contains(dest.budgetLevel)) return false;
-    }
-
-    // 4. Filter by Season (Best Time To Visit)
-    if (filters.selectedSeasons.isNotEmpty) {
-      final hasMatchingSeason = dest.bestTimeToVisit.any(
-        (season) => filters.selectedSeasons.contains(season)
-      );
-      final isAllYear = dest.bestTimeToVisit.contains('Quanh năm');
-      if (!hasMatchingSeason && !isAllYear) return false;
-    }
-
-    // 5. Filter by Suitability (intersection check)
-    if (filters.selectedSuitableFor.isNotEmpty) {
-      final isSuitable = dest.suitableFor.any(
-        (suitable) => filters.selectedSuitableFor.contains(suitable)
-      );
-      if (!isSuitable) return false;
-    }
-
-    // 6. Filter by Duration (idealDuration <= filters.maxDuration)
-    final duration = dest.idealDuration ?? 0;
-    if (duration > filters.maxDuration) return false;
-
-    return true;
-  }).toList();
+  return catalog
+      .where((destination) => destinationMatchesFilters(destination, filters))
+      .toList();
 }

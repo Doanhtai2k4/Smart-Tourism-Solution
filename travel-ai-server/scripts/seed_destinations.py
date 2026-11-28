@@ -142,6 +142,126 @@ DESTINATIONS = [
         "imageQuery": "Ha Long Bay Vietnam",
         "topActivities": ["Du thuyền", "Chèo kayak", "Thăm hang động"],
     },
+    {
+        "id": "hue",
+        "name": "Huế",
+        "province": "Huế",
+        "category": "Văn hóa",
+        "tags": ["văn hóa", "lịch sử", "ẩm thực"],
+        "latitude": 16.4637,
+        "longitude": 107.5909,
+        "description": "Cố đô nổi bật với Đại Nội, lăng tẩm triều Nguyễn và nét ẩm thực đặc trưng.",
+        "imageQuery": "Hue Imperial City Vietnam",
+        "topActivities": ["Tham quan Đại Nội", "Khám phá lăng tẩm", "Thưởng thức ẩm thực Huế"],
+    },
+    {
+        "id": "quy-nhon",
+        "name": "Quy Nhơn",
+        "province": "Bình Định",
+        "category": "Biển",
+        "tags": ["biển", "thiên nhiên", "ẩm thực"],
+        "latitude": 13.7820,
+        "longitude": 109.2196,
+        "description": "Thành phố biển yên bình với bãi biển dài, ghềnh đá và các làng chài ven bờ.",
+        "imageQuery": "Quy Nhon beach Vietnam",
+        "topActivities": ["Tắm biển", "Thăm Eo Gió", "Thưởng thức hải sản"],
+    },
+    {
+        "id": "mui-ne",
+        "name": "Mũi Né",
+        "province": "Bình Thuận",
+        "category": "Biển",
+        "tags": ["biển", "thiên nhiên", "mạo hiểm"],
+        "latitude": 10.9333,
+        "longitude": 108.2833,
+        "description": "Điểm nghỉ dưỡng ven biển nổi tiếng với đồi cát, làng chài và hoạt động thể thao nước.",
+        "imageQuery": "Mui Ne sand dunes Vietnam",
+        "topActivities": ["Tham quan đồi cát", "Chèo ván diều", "Ngắm bình minh ở làng chài"],
+    },
+    {
+        "id": "can-tho",
+        "name": "Cần Thơ",
+        "province": "Cần Thơ",
+        "category": "Văn hóa",
+        "tags": ["sông nước", "ẩm thực", "văn hóa"],
+        "latitude": 10.0452,
+        "longitude": 105.7469,
+        "description": "Thành phố miền Tây gắn với chợ nổi, vườn cây ăn trái và văn hóa sông nước.",
+        "imageQuery": "Can Tho floating market Vietnam",
+        "topActivities": ["Thăm chợ nổi Cái Răng", "Đi thuyền trên sông", "Khám phá vườn trái cây"],
+    },
+    {
+        "id": "phong-nha",
+        "name": "Phong Nha",
+        "province": "Quảng Bình",
+        "category": "Thiên nhiên",
+        "tags": ["thiên nhiên", "mạo hiểm", "hang động"],
+        "latitude": 17.5902,
+        "longitude": 106.2833,
+        "description": "Vùng núi đá vôi với hệ thống hang động, sông ngầm và cảnh quan thiên nhiên đặc sắc.",
+        "imageQuery": "Phong Nha cave Vietnam",
+        "topActivities": ["Tham quan động Phong Nha", "Khám phá động Thiên Đường", "Đi thuyền trên sông Son"],
+    },
+    {
+        "id": "cat-ba",
+        "name": "Cát Bà",
+        "province": "Hải Phòng",
+        "category": "Thiên nhiên",
+        "tags": ["biển", "đảo", "thiên nhiên"],
+        "latitude": 20.7278,
+        "longitude": 107.0482,
+        "description": "Quần đảo có vịnh biển, bãi tắm và vườn quốc gia phù hợp cho nghỉ dưỡng, khám phá.",
+        "imageQuery": "Cat Ba Island Vietnam",
+        "topActivities": ["Du thuyền trên vịnh", "Thăm vườn quốc gia", "Tắm biển"],
+    },
+    {
+        "id": "con-dao",
+        "name": "Côn Đảo",
+        "province": "Bà Rịa - Vũng Tàu",
+        "category": "Biển",
+        "tags": ["biển", "đảo", "lịch sử"],
+        "latitude": 8.6881,
+        "longitude": 106.6080,
+        "description": "Quần đảo có bãi biển hoang sơ, hệ sinh thái biển và các di tích lịch sử.",
+        "imageQuery": "Con Dao island Vietnam",
+        "topActivities": ["Tắm biển", "Thăm di tích lịch sử", "Khám phá thiên nhiên"],
+    },
+    {
+        "id": "cao-bang",
+        "name": "Cao Bằng",
+        "province": "Cao Bằng",
+        "category": "Thiên nhiên",
+        "tags": ["núi", "thác nước", "văn hóa"],
+        "latitude": 22.6657,
+        "longitude": 106.2570,
+        "description": "Vùng núi phía Bắc với thác Bản Giốc, hồ, hang động và bản làng địa phương.",
+        "imageQuery": "Ban Gioc waterfall Cao Bang Vietnam",
+        "topActivities": ["Thăm thác Bản Giốc", "Khám phá động Ngườm Ngao", "Tìm hiểu văn hóa địa phương"],
+    },
+    {
+        "id": "buon-ma-thuot",
+        "name": "Buôn Ma Thuột",
+        "province": "Đắk Lắk",
+        "category": "Văn hóa",
+        "tags": ["cà phê", "văn hóa", "thiên nhiên"],
+        "latitude": 12.6667,
+        "longitude": 108.0500,
+        "description": "Thành phố cao nguyên được biết đến với văn hóa cà phê và cảnh quan Tây Nguyên.",
+        "imageQuery": "Buon Ma Thuot coffee Vietnam",
+        "topActivities": ["Thăm bảo tàng cà phê", "Thưởng thức cà phê địa phương", "Khám phá thác nước"],
+    },
+    {
+        "id": "moc-chau",
+        "name": "Mộc Châu",
+        "province": "Sơn La",
+        "category": "Thiên nhiên",
+        "tags": ["núi", "thiên nhiên", "văn hóa"],
+        "latitude": 20.8400,
+        "longitude": 104.6500,
+        "description": "Cao nguyên với đồi chè, thung lũng, mùa hoa và các bản làng vùng cao.",
+        "imageQuery": "Moc Chau tea hills Vietnam",
+        "topActivities": ["Thăm đồi chè", "Khám phá thác Dải Yếm", "Trải nghiệm văn hóa bản địa"],
+    },
 ]
 
 DESTINATION_IMAGES = {
@@ -169,12 +289,25 @@ def seed_destinations():
     db = firestore.client()
     now = datetime.now(timezone.utc)
     batch = db.batch()
+    pending_writes = 0
+    added_count = 0
+    skipped_count = 0
+
+    destination_ids = [destination["id"] for destination in DESTINATIONS]
+    if len(destination_ids) != len(set(destination_ids)):
+        raise ValueError("DESTINATIONS contains duplicate IDs.")
 
     for destination in DESTINATIONS:
         destination_id = destination["id"]
+        document = db.collection("destinations").document(destination_id)
+        if document.get().exists:
+            skipped_count += 1
+            continue
+
+        image_url = DESTINATION_IMAGES.get(destination_id)
         payload = {
             **destination,
-            "images": [DESTINATION_IMAGES[destination_id]],
+            "images": [image_url] if image_url else [],
             "suitableFor": ["Solo", "Couples", "Family", "Friends"],
             "averageRating": 4.5,
             "ratingCount": 0,
@@ -190,10 +323,20 @@ def seed_destinations():
             "createdAt": now,
             "updatedAt": now,
         }
-        batch.set(db.collection("destinations").document(destination_id), payload, merge=True)
+        batch.set(document, payload)
+        pending_writes += 1
+        added_count += 1
 
-    batch.commit()
-    print(f"Da seed {len(DESTINATIONS)} dia diem vao collection destinations.")
+        if pending_writes == 450:
+            batch.commit()
+            batch = db.batch()
+            pending_writes = 0
+
+    if pending_writes:
+        batch.commit()
+    print(
+        f"Da them {added_count} dia diem moi; bo qua {skipped_count} ID da ton tai."
+    )
 
 
 if __name__ == "__main__":

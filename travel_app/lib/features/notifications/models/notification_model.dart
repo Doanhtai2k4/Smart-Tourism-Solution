@@ -4,10 +4,11 @@ class NotificationModel {
   final String id;
   final String title;
   final String body;
-  final String type; // 'event', 'trip_reminder', 'group_update'
+  final String type; // Includes report_update for report status changes.
   final DateTime timestamp;
   final bool isRead;
   final String? travelId;
+  final String? reportId;
 
   NotificationModel({
     required this.id,
@@ -17,9 +18,13 @@ class NotificationModel {
     required this.timestamp,
     this.isRead = false,
     this.travelId,
+    this.reportId,
   });
 
-  factory NotificationModel.fromJson(Map<String, dynamic> json, String documentId) {
+  factory NotificationModel.fromJson(
+    Map<String, dynamic> json,
+    String documentId,
+  ) {
     return NotificationModel(
       id: documentId,
       title: json['title'] ?? '',
@@ -28,6 +33,7 @@ class NotificationModel {
       timestamp: (json['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
       isRead: json['isRead'] ?? false,
       travelId: json['travelId'] ?? json['travel_id'],
+      reportId: json['reportId'],
     );
   }
 
@@ -39,6 +45,7 @@ class NotificationModel {
       'timestamp': Timestamp.fromDate(timestamp),
       'isRead': isRead,
       if (travelId != null) 'travelId': travelId,
+      if (reportId != null) 'reportId': reportId,
     };
   }
 
@@ -50,6 +57,7 @@ class NotificationModel {
     DateTime? timestamp,
     bool? isRead,
     String? travelId,
+    String? reportId,
   }) {
     return NotificationModel(
       id: id ?? this.id,
@@ -59,6 +67,7 @@ class NotificationModel {
       timestamp: timestamp ?? this.timestamp,
       isRead: isRead ?? this.isRead,
       travelId: travelId ?? this.travelId,
+      reportId: reportId ?? this.reportId,
     );
   }
 }

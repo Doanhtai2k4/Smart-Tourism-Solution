@@ -37,9 +37,11 @@ class DestinationModel extends Equatable {
   final String? imageQuery; // English keyword for Unsplash
   final String? weatherCondition; // Seasonal weather status
   final String? upcomingEvent; // Specific festival/event
-  final List<String> bestTimeToVisit; // Thời điểm nên đi (List<String> cho phép nhiều mùa)
+  final List<String>
+  bestTimeToVisit; // Thời điểm nên đi (List<String> cho phép nhiều mùa)
   final List<String> topActivities; // Characteristic activities
-  final String? budgetLevel; // Cost level ($, $$, $$$ or description)
+  final String? budgetLevel; // Legacy cost tier used when no estimate is stored
+  final int? estimatedDailyBudget; // Approximate VND spend per person per day
   final int? idealDuration; // Ideal stay duration (days)
   final List<String> searchKeywords; // Optimized search terms
 
@@ -71,6 +73,7 @@ class DestinationModel extends Equatable {
     this.bestTimeToVisit = const ['Quanh năm'],
     this.topActivities = const [],
     this.budgetLevel,
+    this.estimatedDailyBudget,
     this.idealDuration,
     this.searchKeywords = const [],
   });
@@ -95,15 +98,23 @@ class DestinationModel extends Equatable {
       description: data['description'] as String? ?? '',
       images: List<String>.from(data['images'] as List? ?? []),
       tags: List<String>.from(data['tags'] as List? ?? []),
-      averageRating: (data['averageRating'] as num?)?.toDouble() ?? (data['rating'] as num?)?.toDouble() ?? 0.0,
-      ratingCount: (data['ratingCount'] as num?)?.toInt() ?? (data['reviewCount'] as num?)?.toInt() ?? 0,
+      averageRating:
+          (data['averageRating'] as num?)?.toDouble() ??
+          (data['rating'] as num?)?.toDouble() ??
+          0.0,
+      ratingCount:
+          (data['ratingCount'] as num?)?.toInt() ??
+          (data['reviewCount'] as num?)?.toInt() ??
+          0,
       category: data['category'] as String?,
       latitude: (data['latitude'] as num?)?.toDouble(),
       longitude: (data['longitude'] as num?)?.toDouble(),
       country: data['country'] as String? ?? 'Việt Nam',
       province: data['province'] as String?,
       trendingScore: (data['trendingScore'] as num?)?.toInt() ?? 0,
-      nameLowerCase: data['nameLowerCase'] as String? ?? (data['name'] as String? ?? '').toLowerCase(),
+      nameLowerCase:
+          data['nameLowerCase'] as String? ??
+          (data['name'] as String? ?? '').toLowerCase(),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       // New Schema Fields
@@ -116,9 +127,12 @@ class DestinationModel extends Equatable {
       imageQuery: data['imageQuery'] as String?,
       weatherCondition: data['weatherCondition'] as String?,
       upcomingEvent: data['upcomingEvent'] as String?,
-      bestTimeToVisit: List<String>.from(data['bestTimeToVisit'] as List? ?? ['Quanh năm']),
+      bestTimeToVisit: List<String>.from(
+        data['bestTimeToVisit'] as List? ?? ['Quanh năm'],
+      ),
       topActivities: List<String>.from(data['topActivities'] as List? ?? []),
       budgetLevel: data['budgetLevel'] as String?,
+      estimatedDailyBudget: (data['estimatedDailyBudget'] as num?)?.toInt(),
       idealDuration: (data['idealDuration'] as num?)?.toInt(),
       searchKeywords: List<String>.from(data['searchKeywords'] as List? ?? []),
     );
@@ -133,36 +147,37 @@ class DestinationModel extends Equatable {
 
   @override
   List<Object?> get props => [
-        id,
-        name,
-        description,
-        images,
-        tags,
-        averageRating,
-        ratingCount,
-        category,
-        latitude,
-        longitude,
-        country,
-        province,
-        trendingScore,
-        nameLowerCase,
-        createdAt,
-        updatedAt,
-        suitableFor,
-        viewCount,
-        favoriteCount,
-        ticketPrice,
-        address,
-        imageQuery,
-        weatherCondition,
-        upcomingEvent,
-        bestTimeToVisit,
-        topActivities,
-        budgetLevel,
-        idealDuration,
-        searchKeywords,
-      ];
+    id,
+    name,
+    description,
+    images,
+    tags,
+    averageRating,
+    ratingCount,
+    category,
+    latitude,
+    longitude,
+    country,
+    province,
+    trendingScore,
+    nameLowerCase,
+    createdAt,
+    updatedAt,
+    suitableFor,
+    viewCount,
+    favoriteCount,
+    ticketPrice,
+    address,
+    imageQuery,
+    weatherCondition,
+    upcomingEvent,
+    bestTimeToVisit,
+    topActivities,
+    budgetLevel,
+    estimatedDailyBudget,
+    idealDuration,
+    searchKeywords,
+  ];
 
   static DateTime _dateTimeFromTimestamp(Timestamp? timestamp) =>
       timestamp?.toDate() ?? DateTime.now();
