@@ -20,6 +20,36 @@ class TripStatusNotifier extends _$TripStatusNotifier {
     await repo.updateStatus(travelId, TripStatus.visited);
   }
 
+  Future<void> updateActivityProgress({
+    required String travelId,
+    required int dayIndex,
+    required int activityIndex,
+    required String? status,
+  }) async {
+    final repo = ref.read(userTripsRepositoryProvider);
+    await repo.updateActivityProgress(
+      travelId: travelId,
+      dayIndex: dayIndex,
+      activityIndex: activityIndex,
+      status: status,
+    );
+  }
+
+  Future<void> applyItineraryAdjustment({
+    required String travelId,
+    required int dayIndex,
+    required List<Map<String, dynamic>> expectedActivities,
+    required List<Map<String, dynamic>> adjustedActivities,
+  }) async {
+    final repo = ref.read(userTripsRepositoryProvider);
+    await repo.applyItineraryAdjustment(
+      travelId: travelId,
+      dayIndex: dayIndex,
+      expectedActivities: expectedActivities,
+      adjustedActivities: adjustedActivities,
+    );
+  }
+
   Future<void> toggleFavorite(String travelId, bool isFavorite) async {
     final repo = ref.read(userTripsRepositoryProvider);
     await repo.toggleFavorite(travelId, isFavorite);
@@ -31,7 +61,6 @@ class TripStatusNotifier extends _$TripStatusNotifier {
     final repo = ref.read(userTripsRepositoryProvider);
     await repo.leaveTrip(travelId, user.uid);
   }
-
 }
 
 @riverpod
@@ -68,7 +97,6 @@ Future<void> regenerateTripInCurrentLanguage(Ref ref, String travelId) async {
     language: languageCode,
   );
 }
-
 
 @riverpod
 Stream<List<TravelDbModel>> userTrips(Ref ref) {

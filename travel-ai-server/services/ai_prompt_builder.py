@@ -55,9 +55,6 @@ class AiPromptBuilder:
                 if prov and (destination_lower in prov or prov in destination_lower):
                     destination_pool.append(d)
 
-            if not destination_pool:
-                return "{}"
-
             # 2. Tách dữ liệu: Must visit vs Suggestions
             must_visit_ids = request.mustVisitPlaceIds or []
             must_visit_places = [d for d in all_destinations if d.get('id') in must_visit_ids]
@@ -80,6 +77,10 @@ class AiPromptBuilder:
 
             result = {
                 'user_must_visit': [map_to_minimal(d) for d in must_visit_places],
+                'user_custom_must_visit': [
+                    {'name': name, 'source': 'user_input'}
+                    for name in request.customMustVisitPlaces
+                ],
                 'ai_suggestion_pool': [map_to_minimal(d) for d in top_suggestions]
             }
             return json.dumps(result, ensure_ascii=False)
@@ -92,11 +93,12 @@ class AiPromptBuilder:
     # ---------------------------------------------------------
     @staticmethod
     def build_trip_prompt(
-        request: TripPlanRequest, 
-        language_code: str = "vi", 
+        request: TripPlanRequest,
+        language_code: str = "vi",
         available_destinations_json: str = "{}",
         weather_context: str = "",
-        events_context: str = ""
+        events_context: str = "",
+        accommodation_context_json: str = "[]",
     ) -> str:
 
         # ── Few-shot JSON schema mẫu (LLM phải bắt chước chính xác) ──────────
@@ -161,20 +163,7 @@ class AiPromptBuilder:
       ]
     }
   ],
-  "accommodationSuggestions": [
-    {
-      "name": "Mường Thanh Luxury Đà Nẵng",
-      "type": "Hotel",
-      "location": "Quận Sơn Trà, Đà Nẵng",
-      "priceRange": "1.200.000 - 2.500.000 VND/đêm"
-    },
-    {
-      "name": "Homie Hostel Da Nang",
-      "type": "Hostel",
-      "location": "Quận Hải Châu, Đà Nẵng",
-      "priceRange": "150.000 - 350.000 VND/đêm"
-    }
-  ],
+  "accommodationSuggestions": [],
   "transportationDetails": {
     "localTransport": "Xe máy thuê hoặc Grab là lựa chọn tối ưu để di chuyển trong thành phố với chi phí hợp lý.",
     "tips": "Tránh di chuyển bằng xe máy vào khung giờ 11:00-13:00 mùa hè do nắng gắt. Grab bike thường rẻ hơn 30% so với Grab car."
@@ -251,6 +240,7 @@ THÔNG TIN CHUYẾN ĐI
 - endDate            : {request.endDate.isoformat()}
 - tripType           : {request.tripType}
 - budget             : {request.budget} ({request.budgetType})
+- currency           : {request.currency}
 - interests          : {', '.join(request.interests)}
 - companions         : {request.companions}
 - accommodationType  : {request.accommodationType}
@@ -259,6 +249,7 @@ THÔNG TIN CHUYẾN ĐI
 - foodPreferences    : {request.food}
 - specialRequirements: {request.specialRequirements or 'Không có'}
 - mustVisitPlaceIds  : {', '.join(request.mustVisitPlaceIds) if request.mustVisitPlaceIds else 'Không có'}
+- customMustVisitPlaces: {', '.join(request.customMustVisitPlaces) if request.customMustVisitPlaces else 'Không có'}
 - totalPeople        : {AiPromptBuilder._get_people_count(request.companions)}
 
 ════════════════════════════════════════════════════════
@@ -272,6 +263,9 @@ NGỮ CẢNH THỜI TIẾT & SỰ KIỆN (CONTEXT-AWARE RAG)
 - Thời tiết: {weather_context if weather_context else 'Không có thông tin dự báo.'}
 - Sự kiện: {events_context if events_context else 'Không có sự kiện đặc biệt nào.'}
 
+CHỖ NGHỈ ĐÃ XÁC MINH TỪ CATALOG ỨNG DỤNG:
+{accommodation_context_json}
+
 NGUYÊN TẮC XỬ LÝ NGỮ CẢNH & DỮ LIỆU:
 1. NẾU dự báo có mưa/nắng gắt → BẮT BUỘC ưu tiên các địa điểm trong nhà (Bảo tàng, Quán cafe, Chùa...) và gán "type": "Indoor".
 2. NẾU thời tiết đẹp → Ưu tiên các hoạt động ngoài trời, dã ngoại, tắm biển... và gán "type": "Outdoor".
@@ -280,7 +274,9 @@ NGUYÊN TẮC XỬ LÝ NGỮ CẢNH & DỮ LIỆU:
 5. BẮT BUỘC cung cấp "reasoning" (lý do) cho MỖI hoạt động, giải thích tại sao chọn địa điểm/hoạt động đó dựa trên THỜI TIẾT, SỰ KIỆN hoặc SỞ THÍCH của người dùng.
 6. ƯU TIÊN lấy địa điểm từ database trên để lập lịch, không tự bịa đặt. Gán "destinationId" tương ứng.
 7. "mustVisitPlaceIds" BẮT BUỘC xuất hiện trong itinerary.
+7a. Từng địa điểm trong "user_custom_must_visit" là địa điểm do người dùng tự nhập và PHẢI được đưa vào itinerary, giữ đúng tên đã nhập; không tự thêm mô tả, tọa độ hoặc giờ mở cửa chưa được cung cấp. Đặt "destinationId": null cho địa điểm tự nhập.
 8. Tuân thủ tuyệt đối "specialRequirements" nếu có.
+9. TUYỆT ĐỐI KHÔNG tự tạo tên khách sạn, giá phòng, tình trạng còn phòng hoặc chính sách đặt/hủy. "accommodationSuggestions" chỉ được lấy nguyên thông tin từ DANH SÁCH CHỖ NGHỈ ĐÃ XÁC MINH bên dưới; nếu danh sách rỗng, trả về []. Giá trong danh sách chỉ được ghi là tham khảo và phải giữ nguyên nguồn.
 
 ════════════════════════════════════════════════════════
 DERIVED FIELDS (BẮT BUỘC TÍNH ĐÚNG)
@@ -333,22 +329,39 @@ Return ONLY the JSON object.
     # 5. BUILD PROMPT CHO CHATBOT
     # ---------------------------------------------------------
     @staticmethod
-    def build_chat_prompt(message: str, trip_context: dict) -> str:
+    def build_chat_prompt(
+        message: str,
+        trip_context: dict,
+        retrieved_context: Optional[Dict[str, Any]] = None,
+    ) -> str:
         destination = trip_context.get('destination', 'Không rõ')
         start_date = trip_context.get('startDate', 'Không rõ')
         end_date = trip_context.get('endDate', 'Không rõ')
         overview = trip_context.get('overview', 'Không có mô tả')
+        evidence = json.dumps(retrieved_context or {}, ensure_ascii=False)
+        trip_details = json.dumps(trip_context, ensure_ascii=False)
 
-        system_prompt = f"""
-Bạn là một Trợ lý Du lịch AI thân thiện và chuyên nghiệp.
-Bạn đang hỗ trợ người dùng trong chuyến đi của họ. Dưới đây là thông tin về chuyến đi hiện tại:
+        return f"""Bạn là trợ lý AI của TripHero, ưu tiên hỗ trợ du lịch nhưng vẫn trả lời được các câu hỏi phổ thông khác một cách hữu ích.
+
+CHUYẾN ĐI HIỆN TẠI:
 - Điểm đến: {destination}
-- Ngày đi: {start_date}
-        Hãy trả lời các câu hỏi của người dùng ngắn gọn, súc tích, bằng tiếng Việt. Nếu họ hỏi những thứ không liên quan đến du lịch, hãy lịch sự từ chối và hướng họ về chuyến đi.
+- Ngày đi: {start_date} đến {end_date}
+- Mô tả: {overview}
+- Ngữ cảnh chi tiết: {trip_details}
 
-        Người dùng hỏi: {message}
-        """
-        return system_prompt
+DỮ LIỆU TRA CỨU TỪ ỨNG DỤNG (có thể rỗng):
+{evidence}
+
+NGUYÊN TẮC ĐỘ TIN CẬY:
+- Ưu tiên dữ liệu tra cứu phía trên. Không tự bịa tên cơ sở, giá, tình trạng còn phòng, giờ mở cửa, đánh giá, sự kiện hoặc số điện thoại.
+- Nếu không có dữ liệu giá phòng/khả dụng trực tiếp, nói rõ TripHero chưa tra được giá và hướng người dùng mở liên kết tìm kiếm nhà cung cấp được trả về.
+- Liên kết nhà cung cấp chỉ mở trang tìm kiếm; không khẳng định TripHero đã kiểm tra giá hoặc phòng còn trống.
+- Giá vé từ danh mục là giá tham khảo; nhắc người dùng xác nhận với đơn vị cung cấp nếu dữ liệu không ghi rõ thời điểm cập nhật.
+- Với kiến thức du lịch phổ thông, trả lời hữu ích nhưng nêu rõ điều gì cần kiểm tra lại theo thời gian thực.
+- Đưa ra đề xuất cụ thể, ngắn gọn, bằng tiếng Việt; hỏi lại khi thiếu thông tin quan trọng như ngân sách, số khách hoặc ngày lưu trú.
+
+CÂU HỎI:
+{message}"""
 
     # ---------------------------------------------------------
     # 6. BUILD PROMPT CHO SMART PACKING LIST

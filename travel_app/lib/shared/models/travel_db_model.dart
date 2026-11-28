@@ -143,10 +143,14 @@ class TravelDbModel extends Equatable {
         'currentLng': (json['currentLng'] as num?)?.toDouble() ?? 0.0,
         'destinationLat': (json['destinationLat'] as num?)?.toDouble() ?? 0.0,
         'destinationLng': (json['destinationLng'] as num?)?.toDouble() ?? 0.0,
-        'transportationDetails': json['transportationDetails'] ?? {
-          'localTransport': '',
-          'tips': ''
-        },
+        'transportationDetails': json['transportationDetails'] is Map
+            ? Map<String, dynamic>.from(json['transportationDetails'] as Map)
+            : {
+                'localTransport': json['transportationDetails'] is String
+                    ? json['transportationDetails']
+                    : '',
+                'tips': '',
+              },
         'images':
             (json['images'] as List?)?.map((e) => e.toString()).toList() ?? [],
         'isFavorite': json['isFavorite'] ?? false,

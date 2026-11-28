@@ -113,6 +113,7 @@ AccommodationSuggestion _$AccommodationSuggestionFromJson(
   type: json['type'] as String,
   location: json['location'] as String,
   priceRange: json['priceRange'] as String,
+  sourceUrl: json['sourceUrl'] as String?,
 );
 
 Map<String, dynamic> _$AccommodationSuggestionToJson(
@@ -122,6 +123,7 @@ Map<String, dynamic> _$AccommodationSuggestionToJson(
   'type': instance.type,
   'location': instance.location,
   'priceRange': instance.priceRange,
+  'sourceUrl': instance.sourceUrl,
 };
 
 TransportationDetails _$TransportationDetailsFromJson(

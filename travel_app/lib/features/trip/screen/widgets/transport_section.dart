@@ -4,11 +4,33 @@ import 'package:travel_app/features/trip/screen/widgets/section_header.dart';
 
 class TransportationSection extends StatelessWidget {
   final dynamic details;
+  final List<String> additionalTips;
 
-  const TransportationSection({super.key, required this.details});
+  const TransportationSection({
+    super.key,
+    required this.details,
+    this.additionalTips = const [],
+  });
+
+  String get _localTransport {
+    final value = (details.localTransport as String?)?.trim() ?? '';
+    return value;
+  }
+
+  String get _tips {
+    final value = (details.tips as String?)?.trim() ?? '';
+    if (value.isNotEmpty) return value;
+    return additionalTips
+        .map((tip) => tip.trim())
+        .where((tip) => tip.isNotEmpty)
+        .join('\n');
+  }
 
   @override
   Widget build(BuildContext context) {
+    final localTransport = _localTransport;
+    final tips = _tips;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -65,7 +87,9 @@ class TransportationSection extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                details.localTransport ?? context.l10n.noInfoAvailable,
+                localTransport.isNotEmpty
+                    ? localTransport
+                    : context.l10n.noInfoAvailable,
                 style: TextStyle(
                   fontSize: 15,
                   height: 1.6,
@@ -106,7 +130,9 @@ class TransportationSection extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            details.tips ?? context.l10n.noTipsAvailable,
+                            tips.isNotEmpty
+                                ? tips
+                                : context.l10n.noTipsAvailable,
                             style: TextStyle(
                               fontSize: 14,
                               height: 1.5,

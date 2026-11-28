@@ -19,6 +19,7 @@ Hệ thống được thiết kế dạng Monolith hiệu năng cao dựa trên 
 ### 🌟 Tính năng chính:
 - **Gợi ý Cá nhân hóa (Personalized Recommendations)**: API [get_recommendations](file:///D:/DACN2/triphero_api/main.py#L176-L218) trả về danh sách top 10 địa điểm du lịch phù hợp dựa trên mô hình Two-Tower.
 - **RAG-Augmented AI Trip Planner**: API [generate_trip](file:///D:/DACN2/triphero_api/routers/trip_router.py#L71-L111) sinh lịch trình du lịch chi tiết dạng JSON, tự động nạp danh sách địa điểm gợi ý từ Two-Tower model hoặc địa điểm nổi bật (Trending Places) làm ngữ cảnh (Retrieval-Augmented Generation - RAG).
+- **Điều chỉnh lịch trình theo tình huống**: `POST /api/v1/trips/adjust-itinerary` tạo phương án cho hoạt động chưa hoàn thành khi người dùng bị trễ, gặp mưa, địa điểm đóng cửa hoặc sự cố. API chỉ dùng hoạt động đầu vào, kiểm tra đầy đủ mã hoạt động và trả preview; ứng dụng chỉ lưu sau khi người dùng xác nhận.
 - **Trợ lý ảo thông minh (AI Chatbot)**: API [chat_with_ai](file:///D:/DACN2/triphero_api/main.py#L237-L260) hỗ trợ giải đáp mọi thắc mắc du lịch của người dùng, ghi nhớ lịch sử hội thoại và ngữ cảnh chuyến đi hiện tại.
 - **Tạo danh sách hành lý (Packing List Generator)**: API [get_packing_list](file:///D:/DACN2/triphero_api/routers/ai_router.py#L7-L20) gợi ý đồ dùng cần chuẩn bị dựa theo thời tiết và sự kiện tại điểm đến.
 - **Phân tích & Phân khúc Khách hàng**: Định kỳ phân tích dữ liệu Firestore để dán nhãn phân khúc người dùng (*Luxury Elites, Active Budget Backpackers, Standard Vacationers, Occasional/Churned*) và xuất biểu đồ phân tích trực quan.
@@ -165,9 +166,26 @@ Tạo một file có tên chính xác là `.env` ở thư mục gốc và điề
 ```env
 GROQ_API_KEY=gsk_your_groq_api_key_here
 UNSPLASH_ACCESS_KEY=your_unsplash_access_key_here
+# Optional: server-side Places search for real accommodation/business listings
+GOOGLE_PLACES_API_KEY=your_restricted_server_api_key
 ```
 - Đăng ký và lấy Groq Key miễn phí tại [Groq Console](https://console.groq.com).
 - Đăng ký và lấy Unsplash Key tại [Unsplash Developer Portal](https://unsplash.com/developers).
+- `GOOGLE_PLACES_API_KEY` là tùy chọn. Bật Google Places API (New), giới hạn key chỉ dùng Places API và chỉ lưu key ở backend; không đưa key vào ứng dụng Flutter. Places cung cấp thông tin cơ sở/đánh giá/mức giá, không cung cấp giá phòng theo ngày hay tình trạng phòng.
+
+### Dữ liệu chỗ nghỉ và giá phòng
+AI không tự tạo tên khách sạn, giá hoặc tình trạng còn phòng. Để hiển thị giá tham khảo do hệ thống quản lý, thêm tài liệu vào Firestore collection `accommodations`:
+
+| Field | Kiểu | Ý nghĩa |
+|---|---|---|
+| `name`, `destinationLowerCase`, `type`, `address` | string | Tên, điểm đến viết thường (ví dụ `da nang`), loại và địa chỉ |
+| `pricePerNight`, `currency` | number, string | Mức giá tham khảo một đêm và đơn vị tiền |
+| `verifiedAt` | Firestore Timestamp | Lần gần nhất xác minh giá; giá quá 30 ngày không hiển thị như giá còn hiệu lực |
+| `rating` | number | Điểm đánh giá từ nguồn tương ứng |
+| `sourceUrl`, `mapsUrl` | string | Nguồn giá/đặt chỗ và liên kết bản đồ |
+| `isActive` | boolean | Tắt listing bằng `false` |
+
+Chatbot trả về kết quả địa điểm từ `destinations`; nếu không tìm thấy kết quả trong catalog và đã cấu hình `GOOGLE_PLACES_API_KEY`, backend tìm kiếm Google Places. Khi hỏi chỗ nghỉ, ứng dụng hiển thị listing từ catalog/Google Places nếu có và tạo liên kết tìm kiếm theo điểm đến, ngày, số khách tới Booking.com, Agoda (qua Google Search) và Google Hotels. Khi tạo lịch trình, phần chỗ nghỉ dùng cùng catalog/Google Places nếu có và luôn bổ sung các liên kết tìm kiếm nhà cung cấp để người dùng có thể xem lựa chọn ngay cả khi danh mục rỗng. Đây là cách dùng được ngay, không cần quyền API đối tác; TripHero không lấy hoặc cam kết giá/tình trạng phòng trong app. Người dùng xem giá mới nhất và xác nhận đặt phòng trực tiếp trên website nhà cung cấp. Google Places chỉ cung cấp thông tin cơ sở/đánh giá/mức giá chung, không có giá phòng theo ngày hoặc tồn phòng.
 
 ### 2. Xác thực Firebase Admin SDK (`serviceAccountKey.json`)
 Hệ thống cần quyền đọc/ghi Firestore:

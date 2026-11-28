@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:travel_app/core/extensions/context_l10n.dart';
 import 'package:travel_app/features/auth/provider/auth_providers.dart';
+import 'package:travel_app/features/addtrip/repository/ai_backend_service.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../shared/models/travel_db_model.dart';
 import '../../../core/utils.dart';
@@ -19,7 +21,9 @@ import 'widgets/modern_chat_header.dart';
 class _AiMessage {
   final String text;
   final bool isUser;
-  _AiMessage(this.text, this.isUser);
+  final AiChatResponse? response;
+
+  _AiMessage(this.text, this.isUser, {this.response});
 }
 
 class ChatPage extends ConsumerStatefulWidget {
@@ -31,7 +35,8 @@ class ChatPage extends ConsumerStatefulWidget {
   ConsumerState<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderStateMixin {
+class _ChatPageState extends ConsumerState<ChatPage>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final TextEditingController _textController = TextEditingController();
   final ScrollController _aiScrollController = ScrollController();
@@ -50,7 +55,8 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
     s = s.replaceAll(RegExp(r'[`*_]{1,3}'), '');
     s = s.replaceAll(RegExp(r'^#{1,6}\s+', multiLine: true), '');
     s = s.replaceAll(RegExp(r'<[^>]*>'), '');
-    s = s.replaceAll('&amp;', '&')
+    s = s
+        .replaceAll('&amp;', '&')
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
@@ -100,7 +106,13 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
           .getAiResponse(text, widget.trip, chatHistoryList);
 
       setState(() {
-        _aiMessages.add(_AiMessage(_sanitizeAiText(aiResponse), false));
+        _aiMessages.add(
+          _AiMessage(
+            _sanitizeAiText(aiResponse.reply),
+            false,
+            response: aiResponse,
+          ),
+        );
       });
     } catch (e) {
       setState(() {
@@ -119,7 +131,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
     if (user == null) return;
 
     _textController.clear();
-    
+
     final message = MessageModel(
       id: '',
       senderId: user.uid,
@@ -129,7 +141,9 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
       createdAt: DateTime.now(),
     );
 
-    await ref.read(groupChatRepositoryProvider).sendMessage(widget.trip.travelId, message);
+    await ref
+        .read(groupChatRepositoryProvider)
+        .sendMessage(widget.trip.travelId, message);
     _scrollToBottom(_groupScrollController);
   }
 
@@ -167,16 +181,15 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
           Expanded(
             child: TabBarView(
               controller: _tabController,
-              children: [
-                _buildAiView(),
-                _buildGroupView(),
-              ],
+              children: [_buildAiView(), _buildGroupView()],
             ),
           ),
           ModernInputField(
             controller: _textController,
             onSend: _handleSend,
-            isLoading: _tabController.index == 0 ? ref.watch(chatProvider) : false,
+            isLoading: _tabController.index == 0
+                ? ref.watch(chatProvider)
+                : false,
             onAttach: () {
               // TODO: Implement attachment picker later
             },
@@ -202,15 +215,28 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
       padding: const EdgeInsets.symmetric(vertical: 12),
       itemCount: _aiMessages.length + (isTyping ? 1 : 0),
       itemBuilder: (context, index) {
-        if (isTyping && index == _aiMessages.length) return const TypingIndicator();
+        if (isTyping && index == _aiMessages.length) {
+          return const TypingIndicator();
+        }
         final m = _aiMessages[index];
-        return _ChatBubble(text: m.text, isUser: m.isUser, senderName: m.isUser ? "Bạn" : "AI Du lịch");
+        return _ChatBubble(
+          text: m.text,
+          isUser: m.isUser,
+          senderName: m.isUser ? "Bạn" : "AI Du lịch",
+          places: m.response?.places ?? const [],
+          accommodations: m.response?.accommodations ?? const [],
+          hotelSearchLinks: m.response?.hotelSearchLinks ?? const [],
+          hotelSearchUrl: m.response?.hotelSearchUrl,
+          availabilityNote: m.response?.availabilityNote,
+        );
       },
     );
   }
 
   Widget _buildGroupView() {
-    final messagesAsync = ref.watch(groupMessagesProvider(widget.trip.travelId));
+    final messagesAsync = ref.watch(
+      groupMessagesProvider(widget.trip.travelId),
+    );
     final currentUser = ref.watch(userInfoProvider);
 
     return messagesAsync.when(
@@ -220,17 +246,26 @@ class _ChatPageState extends ConsumerState<ChatPage> with SingleTickerProviderSt
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey.shade300),
+                Icon(
+                  Icons.chat_bubble_outline,
+                  size: 64,
+                  color: Colors.grey.shade300,
+                ),
                 const SizedBox(height: 16),
                 Text(
                   "Bắt đầu trò chuyện với mọi người!",
-                  style: GoogleFonts.beVietnamPro(color: Colors.grey, fontSize: 15),
+                  style: GoogleFonts.beVietnamPro(
+                    color: Colors.grey,
+                    fontSize: 15,
+                  ),
                 ),
               ],
             ),
           );
         }
-        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom(_groupScrollController));
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _scrollToBottom(_groupScrollController),
+        );
         return ListView.builder(
           controller: _groupScrollController,
           reverse: true, // Show newest at bottom
@@ -270,6 +305,11 @@ class _ChatBubble extends StatelessWidget {
   final String senderName;
   final String? senderPhoto;
   final DateTime? time;
+  final List<Map<String, dynamic>> places;
+  final List<Map<String, dynamic>> accommodations;
+  final List<Map<String, dynamic>> hotelSearchLinks;
+  final String? hotelSearchUrl;
+  final String? availabilityNote;
 
   const _ChatBubble({
     required this.text,
@@ -277,6 +317,11 @@ class _ChatBubble extends StatelessWidget {
     required this.senderName,
     this.senderPhoto,
     this.time,
+    this.places = const [],
+    this.accommodations = const [],
+    this.hotelSearchLinks = const [],
+    this.hotelSearchUrl,
+    this.availabilityNote,
   });
 
   @override
@@ -286,14 +331,20 @@ class _ChatBubble extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
         child: Column(
-          crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: isUser
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           children: [
             if (!isUser)
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 4),
                 child: Text(
                   senderName,
-                  style: GoogleFonts.beVietnamPro(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey.shade600),
+                  style: GoogleFonts.beVietnamPro(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
                 ),
               ),
             Row(
@@ -304,19 +355,28 @@ class _ChatBubble extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: CircleAvatar(
-                      radius: 14, 
+                      radius: 14,
                       backgroundColor: const Color(0xFFE4E6EB),
                       backgroundImage: getAvatarProvider(senderPhoto),
                       child: getAvatarProvider(senderPhoto) == null
-                          ? const Icon(Icons.person, color: Color(0xFF8A8D91), size: 16)
+                          ? const Icon(
+                              Icons.person,
+                              color: Color(0xFF8A8D91),
+                              size: 16,
+                            )
                           : null,
                     ),
                   ),
                 Flexible(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
-                      color: isUser ? const Color(0xFF0084FF) : Colors.grey.shade100,
+                      color: isUser
+                          ? const Color(0xFF0084FF)
+                          : Colors.grey.shade100,
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(18),
                         topRight: const Radius.circular(18),
@@ -336,17 +396,171 @@ class _ChatBubble extends StatelessWidget {
                 ),
               ],
             ),
+            if (!isUser && places.isNotEmpty)
+              _buildResultCards(context, places, title: 'Địa điểm phù hợp'),
+            if (!isUser && accommodations.isNotEmpty)
+              _buildResultCards(
+                context,
+                accommodations,
+                title: accommodations.any(
+                  (result) => result['checkedAt'] != null,
+                )
+                    ? 'Chỗ nghỉ có giá trực tiếp'
+                    : 'Chỗ nghỉ tham khảo',
+              ),
+            if (!isUser && availabilityNote != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 36, top: 4),
+                child: SizedBox(
+                  width: (MediaQuery.sizeOf(context).width - 72)
+                      .clamp(0.0, 310.0)
+                      .toDouble(),
+                  child: Text(
+                    availabilityNote!,
+                    style: GoogleFonts.beVietnamPro(
+                      fontSize: 11,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                ),
+              ),
+            if (!isUser && hotelSearchLinks.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 36, top: 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: hotelSearchLinks.map((searchLink) {
+                    final provider =
+                        searchLink['provider']?.toString() ?? 'Tìm chỗ nghỉ';
+                    final url = searchLink['url']?.toString() ?? '';
+                    return OutlinedButton.icon(
+                      onPressed: url.isEmpty ? null : () => _openLink(context, url),
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(provider),
+                    );
+                  }).toList(),
+                ),
+              )
+            else if (!isUser && hotelSearchUrl != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 36, top: 4),
+                child: OutlinedButton.icon(
+                  onPressed: () => _openLink(context, hotelSearchUrl!),
+                  icon: const Icon(Icons.hotel_outlined),
+                  label: const Text('Tìm chỗ nghỉ trên Booking.com'),
+                ),
+              ),
             if (time != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2, right: 4, left: 4),
                 child: Text(
                   DateFormat('HH:mm').format(time!),
-                  style: GoogleFonts.beVietnamPro(fontSize: 10, color: Colors.grey.shade500),
+                  style: GoogleFonts.beVietnamPro(
+                    fontSize: 10,
+                    color: Colors.grey.shade500,
+                  ),
                 ),
               ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildResultCards(
+    BuildContext context,
+    List<Map<String, dynamic>> results, {
+    required String title,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 36, top: 8),
+      child: SizedBox(
+        width: (MediaQuery.sizeOf(context).width - 72)
+            .clamp(0.0, 310.0)
+            .toDouble(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                title,
+                style: GoogleFonts.beVietnamPro(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            ...results.map((result) {
+              final name = result['name']?.toString() ?? 'Địa điểm';
+              final address = result['address']?.toString() ?? '';
+              final price = result['priceLabel']?.toString() ?? '';
+              final rating = result['rating']?.toString();
+              final ratingLabel = result['ratingLabel']?.toString();
+              final source = result['source']?.toString() ?? '';
+              final mapsUrl = result['mapsUrl']?.toString() ?? '';
+              final sourceUrl = result['sourceUrl']?.toString() ?? '';
+              final actionUrl = mapsUrl.isNotEmpty ? mapsUrl : sourceUrl;
+              return Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: ListTile(
+                  dense: true,
+                  title: Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    [
+                      if (address.isNotEmpty) address,
+                      if (ratingLabel != null && ratingLabel.isNotEmpty)
+                        ratingLabel,
+                      if ((ratingLabel == null || ratingLabel.isEmpty) &&
+                          rating != null &&
+                          rating.isNotEmpty)
+                        'Đánh giá $rating/5',
+                      if (price.isNotEmpty) price,
+                      if (source.isNotEmpty) 'Nguồn: $source',
+                    ].join('\n'),
+                  ),
+                  trailing: IconButton(
+                    tooltip: mapsUrl.isNotEmpty ? 'Mở bản đồ' : 'Mở liên kết',
+                    icon: Icon(
+                      mapsUrl.isNotEmpty
+                          ? Icons.directions_outlined
+                          : Icons.open_in_new,
+                    ),
+                    onPressed: actionUrl.isEmpty
+                        ? null
+                        : () => _openLink(context, actionUrl),
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openLink(BuildContext context, String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !const {'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (opened || !context.mounted) return;
+    } catch (error) {
+      debugPrint('Unable to open travel result URL: $error');
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Không thể mở liên kết')));
+    }
   }
 }

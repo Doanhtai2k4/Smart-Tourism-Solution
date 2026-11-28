@@ -4,7 +4,10 @@ class ApiConstants {
   // Thay đổi URL này sau khi deploy lên Render
   static const String renderUrl = 'https://travel-ai-server-14w0.onrender.com';
   
-  static bool useRender = false; // Chuyển thành true để dùng server Render
+  static const bool useRender = bool.fromEnvironment(
+    'USE_RENDER',
+    defaultValue: false,
+  );
 
   static String get activeBaseUrl => useRender
       ? '$renderUrl/api/v1'

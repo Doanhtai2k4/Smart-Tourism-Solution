@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../core/constants/api_constants.dart';
 
@@ -15,6 +16,44 @@ part 'ai_backend_service.g.dart';
 @riverpod
 AiBackendService aiBackendService(Ref ref) {
   return AiBackendService();
+}
+
+class AiChatResponse {
+  final String reply;
+  final List<Map<String, dynamic>> places;
+  final List<Map<String, dynamic>> accommodations;
+  final List<Map<String, dynamic>> hotelSearchLinks;
+  final String? hotelSearchUrl;
+  final String? availabilityNote;
+
+  const AiChatResponse({
+    required this.reply,
+    this.places = const [],
+    this.accommodations = const [],
+    this.hotelSearchLinks = const [],
+    this.hotelSearchUrl,
+    this.availabilityNote,
+  });
+
+  factory AiChatResponse.fromJson(Map<String, dynamic> json) {
+    List<Map<String, dynamic>> readCards(String key) {
+      final values = json[key];
+      if (values is! List) return const [];
+      return values
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+
+    return AiChatResponse(
+      reply: json['reply'] as String? ?? '',
+      places: readCards('places'),
+      accommodations: readCards('accommodations'),
+      hotelSearchLinks: readCards('hotelSearchLinks'),
+      hotelSearchUrl: json['hotelSearchUrl'] as String?,
+      availabilityNote: json['availabilityNote'] as String?,
+    );
+  }
 }
 
 class AiBackendService {
@@ -68,9 +107,66 @@ class AiBackendService {
       }
     } on TimeoutException {
       throw Exception(
-          'Yêu cầu quá hạn (Timeout). AI Server đang bận hoặc phản hồi quá lâu. Vui lòng thử lại.');
+        'Yêu cầu quá hạn (Timeout). AI Server đang bận hoặc phản hồi quá lâu. Vui lòng thử lại.',
+      );
     } catch (e) {
       debugPrint("--- LỖI KẾT NỐI API SERVER ---");
+      debugPrint(e.toString());
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> adjustItinerary({
+    required String destination,
+    required DateTime date,
+    required int dayNumber,
+    required String currentTime,
+    required String reason,
+    required String details,
+    required List<Map<String, dynamic>> activities,
+    required List<int> completedActivityIndexes,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/trips/adjust-itinerary'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode({
+              'destination': destination,
+              'date': DateFormat('yyyy-MM-dd').format(date),
+              'dayNumber': dayNumber,
+              'currentTime': currentTime,
+              'reason': reason,
+              'details': details,
+              'activities': activities,
+              'completedActivityIndexes': completedActivityIndexes,
+            }),
+          )
+          .timeout(const Duration(seconds: 90));
+
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode == 200 && decoded['status'] == 'success') {
+        final data = decoded['data'];
+        if (data is Map<String, dynamic> &&
+            data['summary'] is String &&
+            data['activities'] is List) {
+          return data;
+        }
+        throw const FormatException(
+          'Itinerary adjustment response has an invalid shape.',
+        );
+      }
+
+      final detail = decoded is Map<String, dynamic>
+          ? decoded['detail'] ?? decoded['message']
+          : null;
+      throw Exception(
+        detail?.toString() ?? 'Lỗi kết nối HTTP: Mã ${response.statusCode}',
+      );
+    } on TimeoutException {
+      throw Exception('AI phản hồi quá lâu. Vui lòng thử lại sau.');
+    } catch (e) {
+      debugPrint('--- LỖI ĐIỀU CHỈNH LỊCH TRÌNH ---');
       debugPrint(e.toString());
       rethrow;
     }
@@ -79,7 +175,7 @@ class AiBackendService {
   /// ==========================================
   /// 2. GỌI API TRỢ LÝ ẢO (CHATBOT) TỪ BACKEND
   /// ==========================================
-  Future<String> getChatResponse({
+  Future<AiChatResponse> getChatResponse({
     required String message,
     required Map<String, dynamic> tripContext,
     required List<Map<String, dynamic>>
@@ -104,8 +200,11 @@ class AiBackendService {
         );
 
         if (decodedResponse['status'] == 'success') {
-          // Trả về thẳng câu reply dạng String
-          return decodedResponse['data']['reply'] as String;
+          final data = decodedResponse['data'];
+          if (data is! Map<String, dynamic>) {
+            throw const FormatException('Chat response data is not an object.');
+          }
+          return AiChatResponse.fromJson(data);
         } else {
           throw Exception('Lỗi từ Server: ${decodedResponse['message']}');
         }
@@ -121,4 +220,3 @@ class AiBackendService {
     }
   }
 }
-

@@ -26,10 +26,7 @@ class EmptyState extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
-                  colors: [
-                    Colors.blue.shade400,
-                    Colors.blue.shade600,
-                  ],
+                  colors: [Colors.blue.shade400, Colors.blue.shade600],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -41,11 +38,7 @@ class EmptyState extends StatelessWidget {
                   ),
                 ],
               ),
-              child: const Icon(
-                Icons.smart_toy,
-                size: 60,
-                color: Colors.white,
-              ),
+              child: const Icon(Icons.smart_toy, size: 60, color: Colors.white),
             ),
             const SizedBox(height: 24),
             Text(
@@ -96,6 +89,12 @@ class EmptyState extends StatelessWidget {
               icon: Icons.lightbulb,
               onTap: onSuggestionTap,
             ),
+            const SizedBox(height: 12),
+            _SuggestionChip(
+              text: "Tìm chỗ nghỉ và giá phòng ở $destination",
+              icon: Icons.hotel_outlined,
+              onTap: onSuggestionTap,
+            ),
           ],
         ),
       ),
@@ -108,11 +107,7 @@ class _SuggestionChip extends StatelessWidget {
   final IconData icon;
   final ValueChanged<String>? onTap;
 
-  const _SuggestionChip({
-    required this.text,
-    required this.icon,
-    this.onTap,
-  });
+  const _SuggestionChip({required this.text, required this.icon, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -128,15 +123,9 @@ class _SuggestionChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.grey.shade100,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.grey.shade200,
-              width: 1,
-            ),
+            border: Border.all(color: Colors.grey.shade200, width: 1),
             boxShadow: [
-              BoxShadow(
-                color: Color.fromRGBO(0, 0, 0, 0.05),
-                blurRadius: 8,
-              ),
+              BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.05), blurRadius: 8),
             ],
           ),
           child: Row(

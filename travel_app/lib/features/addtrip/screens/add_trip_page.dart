@@ -50,7 +50,9 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
       _data.destination.text = trip.destination;
       _data.startDate = trip.startDate;
       _data.endDate = trip.endDate;
-      _data.startDateText.text = DateFormat('dd/MM/yyyy').format(trip.startDate);
+      _data.startDateText.text = DateFormat(
+        'dd/MM/yyyy',
+      ).format(trip.startDate);
       _data.endDateText.text = DateFormat('dd/MM/yyyy').format(trip.endDate);
       final savedBudget = trip.budget ?? '';
       final budgetMatch = RegExp(r'\d[\d.,]*').firstMatch(savedBudget);
@@ -63,10 +65,12 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
       _data.pace = trip.pace ?? '';
       _data.food = trip.foodPreference ?? '';
       _data.specialRequirements.text = trip.overview ?? '';
-      
+
       if (trip.budgetType != null && trip.budgetType!.isNotEmpty) {
         try {
-          _data.budgetType = BudgetType.values.firstWhere((e) => e.payload == trip.budgetType);
+          _data.budgetType = BudgetType.values.firstWhere(
+            (e) => e.payload == trip.budgetType,
+          );
         } catch (_) {}
       }
     } else if (widget.initialDestination != null) {
@@ -157,7 +161,9 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
         tripType: _data.tripType?.name ?? '',
         budget: budget,
         budgetType: _data.budgetType.payload,
-        currency: Localizations.localeOf(context).languageCode == 'vi' ? 'VND' : 'USD',
+        currency: Localizations.localeOf(context).languageCode == 'vi'
+            ? 'VND'
+            : 'USD',
         interests: _data.interests,
         companions: _data.companion,
         accommodationType: _data.accommodation,
@@ -165,9 +171,13 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
         pace: _data.pace,
         food: _data.food,
         mustVisitPlaceIds: _data.mustVisitPlaceIds,
+        customMustVisitPlaces: _data.customMustVisitPlaces,
         specialRequirements: _data.specialRequirements.text.trim(),
-        ownerName: widget.existingTrip?.ownerName ?? ref.read(userInfoProvider)?.name,
-        ownerPhoto: widget.existingTrip?.ownerPhoto ?? ref.read(userInfoProvider)?.profilePic,
+        ownerName:
+            widget.existingTrip?.ownerName ?? ref.read(userInfoProvider)?.name,
+        ownerPhoto:
+            widget.existingTrip?.ownerPhoto ??
+            ref.read(userInfoProvider)?.profilePic,
         saveToDatabase: widget.existingTrip == null,
       );
 
@@ -180,9 +190,11 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
           request: request,
           language: locale.languageCode,
         );
-        
+
         if (mounted) {
-          context.showSuccessSnack("Kế hoạch đã được tái thiết lập thành công!");
+          context.showSuccessSnack(
+            "Kế hoạch đã được tái thiết lập thành công!",
+          );
           context.pop(); // Quay lại trang chi tiết
           ref.invalidate(tripByIdProvider(widget.existingTrip!.travelId));
         }
@@ -243,16 +255,12 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      context.colors.surface,
-                      context.colors.surface,
-                    ],
+                    colors: [context.colors.surface, context.colors.surface],
                   ),
                 ),
               ),
             ),
-  
-  
+
             // LỚP 1: Luôn luôn hiển thị giao diện Form nhập liệu
             SafeArea(
               bottom: false,
@@ -267,7 +275,7 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
                     stepTitle: TripStepTitles.title(context, _currentStep),
                   ),
                   Expanded(child: _buildPageView()),
-  
+
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
                     child: keyboardOpen
@@ -277,7 +285,7 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
                 ],
               ),
             ),
-  
+
             // LỚP 2: Lớp phủ máy bay cất cánh (Chỉ hiện khi isLoading = true)
             if (isLoading) const FlightLoadingView(),
           ],
@@ -325,8 +333,11 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
           onCompanionChanged: (v) => setState(() => _data.companion = v),
           specialRequirementsController: _data.specialRequirements,
           mustVisitPlaceIds: _data.mustVisitPlaceIds,
+          customMustVisitPlaces: _data.customMustVisitPlaces,
           onMustVisitPlaceIdsChanged: (v) =>
               setState(() => _data.mustVisitPlaceIds = v),
+          onCustomMustVisitPlacesChanged: (v) =>
+              setState(() => _data.customMustVisitPlaces = v),
           selectedDestination: _data.destination.text.trim(),
         ),
         TravelPreferencesStep(
@@ -334,8 +345,8 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
           transport: _data.transport,
           pace: _data.pace,
           food: _data.food,
-          onAccommodationChanged:
-              (v) => setState(() => _data.accommodation = v),
+          onAccommodationChanged: (v) =>
+              setState(() => _data.accommodation = v),
           onTransportChanged: (v) => setState(() => _data.transport = v),
           onPaceChanged: (v) => setState(() => _data.pace = v),
           onFoodChanged: (v) => setState(() => _data.food = v),
@@ -364,30 +375,28 @@ class _AddTripPageState extends ConsumerState<AddTripPage> {
       ),
       child: Row(
         children: [
-            if (_currentStep.index > 0) ...[
-              Expanded(
-                child: NavigationButton(
-                  label: context.l10n.back,
-                  onPressed: _previousStep,
-                  isSecondary: true,
-                ),
-              ),
-              const SizedBox(width: 16),
-            ],
+          if (_currentStep.index > 0) ...[
             Expanded(
               child: NavigationButton(
-                label:
-                    _currentStep.index == _totalSteps - 1
-                        ? context.l10n.createTrip
-                        : context.l10n.next,
-                icon:
-                    _currentStep.index == _totalSteps - 1
-                        ? Icons.check
-                        : Icons.arrow_forward,
-                onPressed: _nextStep,
-                isLoading: _currentStep.index == _totalSteps - 1 && isLoading,
+                label: context.l10n.back,
+                onPressed: _previousStep,
+                isSecondary: true,
               ),
             ),
+            const SizedBox(width: 16),
+          ],
+          Expanded(
+            child: NavigationButton(
+              label: _currentStep.index == _totalSteps - 1
+                  ? context.l10n.createTrip
+                  : context.l10n.next,
+              icon: _currentStep.index == _totalSteps - 1
+                  ? Icons.check
+                  : Icons.arrow_forward,
+              onPressed: _nextStep,
+              isLoading: _currentStep.index == _totalSteps - 1 && isLoading,
+            ),
+          ),
         ],
       ),
     );

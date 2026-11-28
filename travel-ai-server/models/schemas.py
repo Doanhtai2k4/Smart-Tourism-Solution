@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, model_validator
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 from enum import Enum
 
@@ -21,6 +21,29 @@ class ChatRequest(BaseModel):
     message: str
     tripContext: Dict[str, Any] = Field(default_factory=dict)
     history: List[ChatMessage] = Field(default_factory=list)
+
+
+class ItineraryActivityInput(BaseModel):
+    time: str = Field(max_length=20)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=1000)
+    destinationId: Optional[str] = Field(default=None, max_length=200)
+    type: Optional[str] = Field(default=None, max_length=100)
+    reasoning: Optional[str] = Field(default=None, max_length=1000)
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
+class ItineraryAdjustmentRequest(BaseModel):
+    destination: str = Field(min_length=1, max_length=200)
+    date: str = Field(min_length=1, max_length=20)
+    dayNumber: int = Field(ge=1)
+    currentTime: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    reason: Literal["delay", "rain", "closed", "incident"]
+    details: str = Field(default="", max_length=500)
+    activities: List[ItineraryActivityInput] = Field(min_length=1, max_length=30)
+    completedActivityIndexes: List[int] = Field(default_factory=list)
+
 
 # ==========================================
 # 2. SCHEMAS CHO LẬP KẾ HOẠCH DU LỊCH (TRIP PLAN REQUEST)
@@ -55,6 +78,7 @@ class TripPlanRequest(BaseModel):
     food: str
     languageCode: Optional[str] = "vi"
     mustVisitPlaceIds: Optional[List[str]] = Field(default_factory=list)
+    customMustVisitPlaces: List[str] = Field(default_factory=list, max_length=30)
     specialRequirements: Optional[str] = None
     
     # ── Thông tin người tạo (dùng để hiển thị trong Group Trips) ──
@@ -183,4 +207,3 @@ class JoinTripRequest(BaseModel):
 class UserPreferencesRequest(BaseModel):
     user_id: str
     interests: List[str]
-

@@ -3,12 +3,25 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:travel_app/core/extensions/context_theme.dart';
 
+class TripMapPoint {
+  final double lat;
+  final double lng;
+  final String label;
+
+  const TripMapPoint({
+    required this.lat,
+    required this.lng,
+    required this.label,
+  });
+}
+
 class FullRouteMapScreen extends StatelessWidget {
   final double currentLat;
   final double currentLng;
   final double destinationLat;
   final double destinationLng;
   final String destinationName;
+  final List<TripMapPoint> activityPoints;
 
   const FullRouteMapScreen({
     super.key,
@@ -17,57 +30,87 @@ class FullRouteMapScreen extends StatelessWidget {
     required this.destinationLat,
     required this.destinationLng,
     required this.destinationName,
+    this.activityPoints = const [],
   });
 
   @override
   Widget build(BuildContext context) {
-    final startPoint = LatLng(currentLat, currentLng);
+    final hasStart = _isValidPoint(currentLat, currentLng);
+    final startPoint = hasStart ? LatLng(currentLat, currentLng) : null;
     final endPoint = LatLng(destinationLat, destinationLng);
-    
-    // Bounds để bản đồ tự động Zoom cho vừa vặn 2 điểm trên màn hình
-    final bounds = LatLngBounds.fromPoints([startPoint, endPoint]);
+    final points = <LatLng>[
+      if (startPoint != null) startPoint,
+      if (_isValidPoint(destinationLat, destinationLng)) endPoint,
+      ...activityPoints.map((point) => LatLng(point.lat, point.lng)),
+    ];
+
+    final mapOptions = points.length <= 1
+        ? MapOptions(
+            initialCenter: points.isEmpty ? endPoint : points.first,
+            initialZoom: 13,
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.all,
+            ),
+          )
+        : MapOptions(
+            initialCameraFit: CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints(points),
+              padding: const EdgeInsets.all(50),
+              maxZoom: 14,
+            ),
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.all,
+            ),
+          );
 
     return Scaffold(
       body: Stack(
         children: [
           FlutterMap(
-            options: MapOptions(
-              initialCameraFit: CameraFit.bounds(
-                bounds: bounds,
-                padding: const EdgeInsets.all(50.0), // Padding để các marker không bị sát lề
-              ),
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all,
-              ),
-            ),
+            options: mapOptions,
             children: [
-              // Lớp nền bản đồ miễn phí
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.hoadev.travel_app',
+                urlTemplate:
+                    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                subdomains: const ['a', 'b', 'c', 'd'],
+                userAgentPackageName: 'com.taidev.travel_app',
               ),
-
-              // Đường nối nét đứt
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: [startPoint, endPoint],
-                    color: context.colors.primary,
-                    strokeWidth: 4,
-                    pattern: StrokePattern.dashed(segments: [10, 5]),
-                    strokeCap: StrokeCap.round,
-                  ),
-                ],
-              ),
-
-              // Đánh dấu các vị trí
+              if (startPoint != null)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: [startPoint, endPoint],
+                      color: context.colors.primary,
+                      strokeWidth: 4,
+                      pattern: StrokePattern.dashed(segments: [10, 5]),
+                      strokeCap: StrokeCap.round,
+                    ),
+                  ],
+                ),
               MarkerLayer(
                 markers: [
-                  Marker(
-                    point: startPoint,
-                    width: 40,
-                    height: 40,
-                    child: Icon(Icons.my_location, color: context.colors.primary, size: 24),
+                  if (startPoint != null)
+                    Marker(
+                      point: startPoint,
+                      width: 40,
+                      height: 40,
+                      child: Icon(
+                        Icons.my_location,
+                        color: context.colors.primary,
+                        size: 24,
+                      ),
+                    ),
+                  ...activityPoints.map(
+                    (point) => Marker(
+                      point: LatLng(point.lat, point.lng),
+                      width: 28,
+                      height: 28,
+                      child: const Icon(
+                        Icons.place,
+                        color: Color(0xFF0F766E),
+                        size: 26,
+                      ),
+                    ),
                   ),
                   Marker(
                     point: endPoint,
@@ -77,15 +120,24 @@ class FullRouteMapScreen extends StatelessWidget {
                       children: [
                         const Icon(Icons.location_on, color: Colors.red, size: 30),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(4),
-                            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)],
+                            boxShadow: const [
+                              BoxShadow(color: Colors.black26, blurRadius: 2),
+                            ],
                           ),
                           child: Text(
                             destinationName,
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.black),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black,
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -96,8 +148,6 @@ class FullRouteMapScreen extends StatelessWidget {
               ),
             ],
           ),
-          
-          // Nút Quay lại
           Positioned(
             top: MediaQuery.paddingOf(context).top + 16,
             left: 16,
@@ -123,4 +173,8 @@ class FullRouteMapScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _isValidPoint(double lat, double lng) {
+  return lat.abs() > 0.01 && lng.abs() > 0.01;
 }

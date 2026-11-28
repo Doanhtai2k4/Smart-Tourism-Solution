@@ -72,7 +72,14 @@ class TravelGeminiResponse extends Equatable {
   Map<String, dynamic> toJson() => _$TravelGeminiResponseToJson(this);
 
   @override
-  List<Object?> get props => [destination, overview, dailyPlan, tripId, shareCode, memberIds];
+  List<Object?> get props => [
+    destination,
+    overview,
+    dailyPlan,
+    tripId,
+    shareCode,
+    memberIds,
+  ];
 
   static DateTime _dateTimeFromString(dynamic date) {
     if (date == null) return DateTime.now();
@@ -109,7 +116,11 @@ class DayPlan {
   @JsonKey(defaultValue: [])
   final List<Activity> activities;
 
-  const DayPlan({required this.day, required this.date, required this.activities});
+  const DayPlan({
+    required this.day,
+    required this.date,
+    required this.activities,
+  });
 
   factory DayPlan.fromJson(Map<String, dynamic> json) =>
       _$DayPlanFromJson(json);
@@ -136,6 +147,8 @@ class Activity {
   final String description;
   final String? type;
   final String? reasoning;
+  final double? latitude;
+  final double? longitude;
 
   const Activity({
     required this.time,
@@ -144,25 +157,31 @@ class Activity {
     required this.description,
     this.type,
     this.reasoning,
+    this.latitude,
+    this.longitude,
   });
 
   factory Activity.fromJson(Map<String, dynamic> json) => Activity(
-        time: json['time'] as String? ?? '00:00',
-        title: json['title'] as String? ?? 'Hoạt động',
-        destinationId: json['destinationId'] as String?,
-        description: json['description'] as String? ?? 'Không có mô tả',
-        type: json['type'] as String?,
-        reasoning: json['reasoning'] as String?,
-      );
+    time: json['time'] as String? ?? '00:00',
+    title: json['title'] as String? ?? 'Hoạt động',
+    destinationId: json['destinationId'] as String?,
+    description: json['description'] as String? ?? 'Không có mô tả',
+    type: json['type'] as String?,
+    reasoning: json['reasoning'] as String?,
+    latitude: (json['latitude'] as num?)?.toDouble(),
+    longitude: (json['longitude'] as num?)?.toDouble(),
+  );
 
   Map<String, dynamic> toJson() => {
-        'time': time,
-        'title': title,
-        'destinationId': destinationId,
-        'description': description,
-        if (type != null) 'type': type,
-        if (reasoning != null) 'reasoning': reasoning,
-      };
+    'time': time,
+    'title': title,
+    'destinationId': destinationId,
+    'description': description,
+    if (type != null) 'type': type,
+    if (reasoning != null) 'reasoning': reasoning,
+    if (latitude != null) 'latitude': latitude,
+    if (longitude != null) 'longitude': longitude,
+  };
 }
 
 @JsonSerializable(explicitToJson: true)
@@ -171,12 +190,14 @@ class AccommodationSuggestion {
   final String type;
   final String location;
   final String priceRange;
+  final String? sourceUrl;
 
   const AccommodationSuggestion({
     required this.name,
     required this.type,
     required this.location,
     required this.priceRange,
+    this.sourceUrl,
   });
 
   factory AccommodationSuggestion.fromJson(Map<String, dynamic> json) =>
@@ -185,6 +206,8 @@ class AccommodationSuggestion {
         type: json['type'] as String? ?? 'Chưa cập nhật',
         location: json['location'] as String? ?? 'Chưa cập nhật',
         priceRange: json['priceRange'] ?? json['price_range'] as String? ?? '',
+        sourceUrl:
+            json['sourceUrl'] as String? ?? json['source_url'] as String?,
       );
 
   Map<String, dynamic> toJson() => _$AccommodationSuggestionToJson(this);
@@ -195,12 +218,33 @@ class TransportationDetails {
   final String localTransport;
   final String tips;
 
-  const TransportationDetails({required this.localTransport, required this.tips});
+  const TransportationDetails({
+    required this.localTransport,
+    required this.tips,
+  });
+
+  static String _textOf(dynamic value) {
+    if (value == null) return '';
+    if (value is String) return value.trim();
+    if (value is List) {
+      return value
+          .map((item) => item.toString().trim())
+          .where((item) => item.isNotEmpty)
+          .join('\n');
+    }
+    return value.toString().trim();
+  }
 
   factory TransportationDetails.fromJson(Map<String, dynamic> json) =>
       TransportationDetails(
-        localTransport: json['localTransport'] as String? ?? json['local_transport'] as String? ?? '',
-        tips: json['tips'] as String? ?? '',
+        localTransport: _textOf(
+          json['localTransport'] ??
+              json['local_transport'] ??
+              json['transport'],
+        ),
+        tips: _textOf(
+          json['tips'] ?? json['tip'] ?? json['advice'] ?? json['loiKhuyen'],
+        ),
       );
 
   Map<String, dynamic> toJson() => _$TransportationDetailsToJson(this);

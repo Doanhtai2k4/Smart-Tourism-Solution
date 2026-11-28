@@ -129,8 +129,9 @@ BASE_URL=https://generativelanguage.googleapis.com/v1/
 #### File: `travel_app/lib/core/constants/api_constants.dart`
 ```dart
 static const String renderUrl = 'https://travel-ai-server-14w0.onrender.com';
-static bool useRender = true; // Chuyển thành true để dùng server Render, false để dùng Localhost (10.0.2.2)
+static const bool useRender = bool.fromEnvironment('USE_RENDER', defaultValue: false);
 ```
+Mặc định app kết nối backend local ở `http://10.0.2.2:8000` (Android Emulator). Nếu muốn dùng backend Render, chạy app với `flutter run --dart-define=USE_RENDER=true`.
 
 #### File: `travel_app/android/app/google-services.json`
 **Cách lấy:**
@@ -230,6 +231,9 @@ python main.py
 cd ../travel_app
 flutter run
 ```
+Mặc định Flutter kết nối backend local tại `10.0.2.2:8000` trên Android Emulator. Hãy bật backend trước và khởi động lại backend sau khi cập nhật code. Để dùng Render, chạy `flutter run --dart-define=USE_RENDER=true`; backend Render phải đang hoạt động và được deploy phiên bản mới.
+
+Khi hỏi tìm khách sạn/chỗ nghỉ trong tab Trợ lý AI, app mở các liên kết tìm kiếm Booking.com, Agoda qua Google Search và Google Hotels đã điền điểm đến/ngày/số khách. Luồng này không cần tài khoản đối tác/API token. Giá và phòng trống được kiểm tra trực tiếp trên trang nhà cung cấp, không hiển thị như báo giá live của TripHero.
 
 ---
 
@@ -249,7 +253,10 @@ flutter run
 |-----------|-------|
 | **Tạo chuyến đi** | Người dùng nhập điểm đến, số ngày, ngân sách, thể loại ưa thích. |
 | **AI Generator (RAG)**| Server FastAPI gọi Groq AI kết xuất lịch trình chi tiết dạng JSON dựa trên địa điểm đề xuất từ Two-Tower model. |
+| **Địa điểm muốn ghé** | Chọn điểm đã có trong danh mục hoặc tự nhập tên địa điểm (ví dụ Hồ Gươm, Văn Miếu); AI sẽ ưu tiên đưa các lựa chọn này vào lịch trình. |
 | **Bản đồ hành trình** | Trực quan hóa lộ trình di chuyển của các ngày trên bản đồ `flutter_map`. |
+| **Theo dõi lịch trình trong ngày** | Đánh dấu từng hoạt động đã đến hoặc bỏ qua, xem tiến độ theo ngày và mở chỉ đường đến điểm dừng. |
+| **Điều chỉnh lịch bằng AI** | Chọn tình huống trễ, mưa, địa điểm đóng cửa hoặc sự cố; AI đề xuất sắp xếp lại các hoạt động chưa hoàn thành để xem trước. Chỉ cập nhật lịch và ánh xạ lại tiến độ sau khi người dùng xác nhận. |
 | **Quản lý chi tiêu** | Ghi chép hóa đơn và tổng chi tiêu chung của chuyến đi. |
 | **Chia sẻ chuyến đi** | Mời bạn bè tham gia chỉnh sửa chung thông qua mã chia sẻ (`share_code`). |
 
@@ -257,7 +264,8 @@ flutter run
 | Chức năng | Mô tả |
 |-----------|-------|
 | **Personalized Recommend**| Danh sách địa điểm gợi ý cá nhân hóa xếp đầu tiên tại màn hình Khám phá. |
-| **AI Chatbot** | Hỗ trợ giải đáp, gợi ý quán ăn, khách sạn theo thời gian thực. |
+| **AI Chatbot** | Trợ lý hỏi đáp phổ thông, nhận ngữ cảnh chuyến đi hiện tại và hỗ trợ tra cứu du lịch. |
+| **Tra cứu từ chatbot** | Gợi ý địa điểm từ danh mục ứng dụng; tìm chỗ nghỉ theo điểm đến/ngày đi và mở bản đồ hoặc kiểm tra giá, phòng trống qua trang đặt chỗ. Giá và tình trạng phòng không được AI tự suy đoán. |
 | **Packing List** | Tự động lập danh sách hành lý tương ứng với thời tiết tại điểm đến. |
 | **Emergency Support** | Tra cứu cẩm nang sơ cứu, số điện thoại khẩn cấp, địa chỉ Đại sứ quán. |
 
@@ -311,6 +319,7 @@ flutter build appbundle --release
 | GET | `/health` | Endpoint kiểm tra sức khỏe hệ thống (Health Check) |
 | GET | `/api/v1/recommend/{user_id}` | Lấy danh sách 10 địa điểm gợi ý cá nhân hóa từ Two-Tower Model |
 | POST | `/api/v1/trips/generate` | Sinh lịch trình du lịch thông minh bằng Groq Llama-3 |
+| POST | `/api/v1/trips/adjust-itinerary` | Đề xuất điều chỉnh hoạt động còn lại trong ngày; không tự lưu lịch |
 | POST | `/api/v1/chat` | Chatbot hỗ trợ du lịch AI |
 | GET | `/api/v1/ai/packing-list` | Sinh danh sách đồ dùng cần chuẩn bị |
 | POST | `/api/v1/trips/join` | Mời người dùng tham gia chuyến đi thông qua mã chia sẻ |

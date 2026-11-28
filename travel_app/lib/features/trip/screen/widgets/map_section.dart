@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:travel_app/core/extensions/context_l10n.dart'; // Import để dùng đa ngôn ngữ
+import 'package:travel_app/core/extensions/context_l10n.dart';
+import 'package:travel_app/features/addtrip/models/travel_gemini_response.dart';
+import 'package:travel_app/features/trip/screen/full_route_map_screen.dart';
 import 'package:travel_app/features/trip/screen/widgets/section_header.dart';
 import 'package:travel_app/features/trip/screen/widgets/trip_map_widget.dart';
 
@@ -9,6 +11,7 @@ class MapSection extends StatelessWidget {
   final double destinationLat;
   final double destinationLng;
   final String destinationName;
+  final List<DayPlan> dailyPlan;
 
   const MapSection({
     super.key,
@@ -17,33 +20,43 @@ class MapSection extends StatelessWidget {
     required this.destinationLat,
     required this.destinationLng,
     required this.destinationName,
+    this.dailyPlan = const [],
   });
 
   @override
   Widget build(BuildContext context) {
-    // 1. Kiểm tra an toàn: Nếu AI không trả về tọa độ (bằng 0), không hiển thị Map để tránh app trông bị lỗi
-    if (destinationLat == 0 && destinationLng == 0) {
+    if (!TripMapWidget.isValidPoint(destinationLat, destinationLng)) {
       return const SizedBox.shrink();
+    }
+
+    final activityPoints = <TripMapPoint>[];
+    for (final day in dailyPlan) {
+      for (final activity in day.activities) {
+        final lat = activity.latitude;
+        final lng = activity.longitude;
+        if (lat == null || lng == null) continue;
+        if (!TripMapWidget.isValidPoint(lat, lng)) continue;
+        activityPoints.add(
+          TripMapPoint(lat: lat, lng: lng, label: activity.title),
+        );
+      }
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 2. Sử dụng localization để hiển thị "Lộ trình" hoặc "Route Map" tùy theo ngôn ngữ app
         SectionHeader(
           icon: Icons.map_outlined,
-          title: context.l10n.dailyItinerary, // Hoặc thay bằng key tương ứng trong file l10n của bạn
+          title: context.l10n.dailyItinerary,
         ),
-
         const SizedBox(height: 16),
-
-        // 3. Gọi Widget bản đồ thực tế mà mình đã sửa ở bước trước
         TripMapWidget(
           currentLat: currentLat,
           currentLng: currentLng,
           destinationLat: destinationLat,
           destinationLng: destinationLng,
           destinationName: destinationName,
+          activityPoints: activityPoints,
           height: 250,
         ),
       ],

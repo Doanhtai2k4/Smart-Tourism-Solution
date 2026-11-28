@@ -15,6 +15,7 @@ class TripPlanRequest {
   final String pace;
   final String food;
   final List<String>? mustVisitPlaceIds;
+  final List<String> customMustVisitPlaces;
   final String? specialRequirements;
   final String? ownerName;
   final String? ownerPhoto;
@@ -37,6 +38,7 @@ class TripPlanRequest {
     required this.pace,
     required this.food,
     this.mustVisitPlaceIds,
+    this.customMustVisitPlaces = const [],
     this.specialRequirements,
     this.ownerName,
     this.ownerPhoto,
@@ -61,6 +63,7 @@ class TripPlanRequest {
       'pace': pace,
       'food': food,
       'mustVisitPlaceIds': mustVisitPlaceIds ?? [],
+      'customMustVisitPlaces': customMustVisitPlaces,
       'specialRequirements': specialRequirements,
       'ownerName': ownerName,
       'ownerPhoto': ownerPhoto,
@@ -98,6 +101,9 @@ class TripPlanRequest {
       pace: map['pace'] as String? ?? '',
       food: map['food'] as String? ?? '',
       mustVisitPlaceIds: List<String>.from(map['mustVisitPlaceIds'] ?? []),
+      customMustVisitPlaces: List<String>.from(
+        map['customMustVisitPlaces'] ?? [],
+      ),
       specialRequirements: map['specialRequirements'] as String?,
       ownerName: map['ownerName'] as String?,
       ownerPhoto: map['ownerPhoto'] as String?,
@@ -127,6 +133,7 @@ class TripPlanRequest {
     String? pace,
     String? food,
     List<String>? mustVisitPlaceIds,
+    List<String>? customMustVisitPlaces,
     String? specialRequirements,
     String? ownerName,
     String? ownerPhoto,
@@ -148,6 +155,8 @@ class TripPlanRequest {
       pace: pace ?? this.pace,
       food: food ?? this.food,
       mustVisitPlaceIds: mustVisitPlaceIds ?? this.mustVisitPlaceIds,
+      customMustVisitPlaces:
+          customMustVisitPlaces ?? this.customMustVisitPlaces,
       specialRequirements: specialRequirements ?? this.specialRequirements,
       ownerName: ownerName ?? this.ownerName,
       ownerPhoto: ownerPhoto ?? this.ownerPhoto,

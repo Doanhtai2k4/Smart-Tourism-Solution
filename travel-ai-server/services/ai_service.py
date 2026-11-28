@@ -2,7 +2,7 @@ import os
 import json
 import asyncio
 import httpx
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 import unicodedata
 import logging
@@ -15,7 +15,12 @@ from dotenv import load_dotenv
 import random
 import string
 
-from models.schemas import TripPlanRequest, ChatRequest, PackingListRequest
+from models.schemas import (
+    ChatRequest,
+    ItineraryAdjustmentRequest,
+    PackingListRequest,
+    TripPlanRequest,
+)
 from .ai_prompt_builder import AiPromptBuilder
 
 # Load environment variables
@@ -55,7 +60,6 @@ class AiService:
         # được inject từ lifespan() của main.py
         self._tf_model = loaded_model
         self._db = db
-
         # Configure Groq Client
         if self.groq_key:
             self.client = AsyncGroq(api_key=self.groq_key)
@@ -499,31 +503,47 @@ class AiService:
         raw_places: List[Dict[str, Any]],
         destination: str,
     ) -> None:
-        """Link AI activities to Firestore destinations when the place is known."""
+        """Link AI activities to specific Firestore POIs (not the city itself)."""
+        dest_norm = self._normalize_place_name(destination)
         catalog = []
         for place in raw_places:
             place_id = place.get("id")
             place_name = place.get("name")
-            if place_id and place_name:
-                catalog.append((self._normalize_place_name(place_name), str(place_id)))
+            if not place_id or not place_name:
+                continue
+            normalized = self._normalize_place_name(place_name)
+            if not normalized or normalized == dest_norm:
+                continue
+            catalog.append({
+                "name": normalized,
+                "id": str(place_id),
+                "lat": place.get("latitude"),
+                "lng": place.get("longitude"),
+            })
 
+        catalog.sort(key=lambda item: len(item["name"]), reverse=True)
         if not catalog:
             return
 
         for day in trip_data.get("dailyPlan", []):
             for activity in day.get("activities", []):
-                if activity.get("destinationId"):
-                    continue
-
                 searchable_text = self._normalize_place_name(
                     f"{activity.get('title', '')} {activity.get('description', '')}"
                 )
-                matching_id = next(
-                    (place_id for place_name, place_id in catalog if place_name in searchable_text),
+                matching = next(
+                    (
+                        place
+                        for place in catalog
+                        if len(place["name"]) >= 5 and place["name"] in searchable_text
+                    ),
                     None,
                 )
-                if matching_id:
-                    activity["destinationId"] = matching_id
+                if not matching:
+                    continue
+                activity["destinationId"] = matching["id"]
+                if matching.get("lat") is not None and matching.get("lng") is not None:
+                    activity["latitude"] = matching["lat"]
+                    activity["longitude"] = matching["lng"]
 
         linked_count = sum(
             1
@@ -532,6 +552,43 @@ class AiService:
             if activity.get("destinationId")
         )
         logger.info(f"🔗 Đã liên kết {linked_count} activity với destination Firestore.")
+
+    @staticmethod
+    def _text_from_ai(value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, list):
+            return "\n".join(
+                str(item).strip() for item in value if str(item).strip()
+            )
+        return str(value).strip()
+
+    def _normalize_transportation_details(self, trip_data: Dict[str, Any]) -> None:
+        """Đảm bảo phương tiện/lời khuyên luôn là chuỗi để app hiển thị được."""
+        raw = trip_data.get("transportationDetails") or {}
+        if isinstance(raw, str):
+            raw = {"localTransport": raw, "tips": ""}
+        if not isinstance(raw, dict):
+            raw = {}
+
+        local_transport = self._text_from_ai(
+            raw.get("localTransport")
+            or raw.get("local_transport")
+            or raw.get("transport")
+        )
+        tips = self._text_from_ai(
+            raw.get("tips") or raw.get("tip") or raw.get("advice")
+        )
+        extra_tips = self._text_from_ai(trip_data.get("additionalTips"))
+        if not tips and extra_tips:
+            tips = extra_tips
+
+        trip_data["transportationDetails"] = {
+            "localTransport": local_transport,
+            "tips": tips,
+        }
 
     async def generate_trip(self, request: TripPlanRequest) -> Dict[str, Any]:
         """
@@ -628,6 +685,53 @@ class AiService:
                 f"📦 RAG Context [{rag_source_label}]: "
                 f"{len(raw_places)} places → {len(rag_context)} chars JSON."
             )
+            accommodation_records = await asyncio.to_thread(
+                self._load_accommodation_suggestions,
+                request.destination,
+            )
+            accommodation_context = [
+                {
+                    "name": item["name"],
+                    "type": item["type"],
+                    "location": item["address"],
+                    "priceRange": item["priceLabel"],
+                    "sourceUrl": item["sourceUrl"],
+                }
+                for item in accommodation_records
+            ]
+            if not accommodation_context:
+                google_hotels = await self._search_google_hotels(request.destination)
+                accommodation_context = [
+                    {
+                        "name": item["name"],
+                        "type": item["type"],
+                        "location": item["address"],
+                        "priceRange": item["priceLabel"],
+                        "sourceUrl": item["sourceUrl"],
+                    }
+                    for item in google_hotels
+                ]
+
+            accommodation_search_links = self._accommodation_search_links({
+                "destination": request.destination,
+                "startDate": request.startDate,
+                "endDate": request.endDate,
+                "totalPeople": AiPromptBuilder._get_people_count(
+                    request.companions
+                ),
+            })
+            accommodation_search_suggestions = [
+                {
+                    "name": f"Tìm chỗ nghỉ trên {item['provider']}",
+                    "type": "Tìm kiếm giá và phòng",
+                    "location": request.destination,
+                    "priceRange": (
+                        "Mở để xem giá và tình trạng phòng theo ngày trên trang nhà cung cấp."
+                    ),
+                    "sourceUrl": item["url"],
+                }
+                for item in accommodation_search_links
+            ]
 
             # ═══════════════════════════════════════════════════════
             # BƯỚC 3: BUILD PROMPT VÀ GỌI GROQ
@@ -637,7 +741,11 @@ class AiService:
                 language_code=request.languageCode or "vi",
                 available_destinations_json=rag_context,
                 weather_context=weather_context,
-                events_context=events_context
+                events_context=events_context,
+                accommodation_context_json=json.dumps(
+                    accommodation_context,
+                    ensure_ascii=False,
+                ),
             )
 
             content = await self._call_ai_core(prompt, is_json=True)
@@ -662,6 +770,10 @@ class AiService:
                 )
 
             self._attach_destination_ids(trip_data, raw_places, request.destination)
+            self._normalize_transportation_details(trip_data)
+            trip_data["accommodationSuggestions"] = (
+                accommodation_context + accommodation_search_suggestions
+            )
 
             keywords = trip_data.get("images", [])
             logger.info(f"📸 Groq generated {len(keywords)} image keywords: {keywords}")
@@ -706,30 +818,558 @@ class AiService:
             logger.error(f"❌ Lỗi khi dịch chuyển lịch trình: {e}")
             raise HTTPException(status_code=500, detail=f"Lỗi dịch chuyển: {str(e)}")
 
-    async def chat_with_ai(self, request: ChatRequest) -> str:
-        """Xử lý tin nhắn chatbot dùng Groq."""
+    async def adjust_itinerary(
+        self,
+        request: ItineraryAdjustmentRequest,
+    ) -> Dict[str, Any]:
+        """Propose a safe rearrangement of only the day's unfinished activities."""
+        completed = set(request.completedActivityIndexes)
+        if (
+            len(completed) != len(request.completedActivityIndexes)
+            or any(index < 0 or index >= len(request.activities) for index in completed)
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Danh sách hoạt động đã hoàn thành không hợp lệ.",
+            )
+        remaining = [
+            {
+                **activity.model_dump(exclude_none=True),
+                "sourceIndex": index,
+            }
+            for index, activity in enumerate(request.activities)
+            if index not in completed
+        ]
+        if not remaining:
+            raise HTTPException(
+                status_code=400,
+                detail="Tất cả hoạt động trong ngày đã hoàn thành.",
+            )
+
+        reason_labels = {
+            "delay": "Người dùng đang bị trễ lịch.",
+            "rain": "Người dùng báo trời đang mưa.",
+            "closed": "Một địa điểm trong lịch được báo là đã đóng cửa.",
+            "incident": "Người dùng gặp sự cố ảnh hưởng đến lịch trình.",
+        }
+        if request.reason not in reason_labels:
+            raise HTTPException(status_code=400, detail="Lý do điều chỉnh không hợp lệ.")
+
+        prompt = f"""Bạn là trợ lý điều phối lịch trình thực tế của TripHero.
+Hãy đề xuất cách sắp xếp lại CÁC hoạt động chưa hoàn thành trong đúng một ngày.
+
+Điểm đến: {request.destination}
+Ngày: {request.date} (ngày thứ {request.dayNumber} của chuyến đi)
+Giờ hiện tại của người dùng: {request.currentTime}
+Tình huống: {reason_labels[request.reason]}
+Chi tiết người dùng cung cấp: {request.details or "Không có"}
+
+Các hoạt động còn lại (sourceIndex là mã cố định, phải giữ nguyên):
+{json.dumps(remaining, ensure_ascii=False)}
+
+Quy tắc:
+- Chỉ dùng các hoạt động trong danh sách trên; không tạo địa điểm mới, giờ mở cửa, thời gian di chuyển hoặc dữ kiện thời tiết.
+- Trả về MỖI sourceIndex đúng một lần, có thể đổi thứ tự và đề xuất giờ mới ở định dạng HH:mm.
+- action chỉ được là "keep" hoặc "skip". Chỉ chọn "skip" khi tình huống khiến hoạt động rõ ràng không phù hợp/không thể tiếp tục; nếu không chắc, dùng "keep".
+- reason phải giải thích ngắn gọn bằng tiếng Việt. Không tự khẳng định địa điểm đóng cửa nếu người dùng chưa nêu rõ.
+- Bắt đầu hoạt động có thể tiếp tục từ giờ hiện tại trở đi; không xếp giờ trong quá khứ.
+- Trả JSON đúng dạng:
+{{"summary":"tóm tắt phương án","activities":[{{"sourceIndex":0,"action":"keep","time":"HH:mm","reason":"lý do"}}]}}
+"""
+        content = await self._call_ai_core(
+            prompt,
+            is_json=True,
+            model_id=self.model_id,
+        )
+        if not content:
+            raise HTTPException(status_code=503, detail="AI không trả về phương án.")
+
         try:
+            proposal = json.loads(self._clean_json_response(content))
+            raw_items = proposal.get("activities")
+            if not isinstance(raw_items, list):
+                raise ValueError("activities must be a list")
+            source_by_index = {
+                item["sourceIndex"]: item for item in remaining
+            }
+            normalized = []
+            seen = set()
+            for item in raw_items:
+                if not isinstance(item, dict):
+                    raise ValueError("activity must be an object")
+                source_index = item.get("sourceIndex")
+                source = source_by_index.get(source_index)
+                action = item.get("action")
+                time_value = str(item.get("time") or "")
+                if (
+                    type(source_index) is not int
+                    or source is None
+                    or source_index in seen
+                    or action not in {"keep", "skip"}
+                    or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", time_value)
+                    or (action == "keep" and time_value < request.currentTime)
+                ):
+                    raise ValueError("invalid activity adjustment")
+                seen.add(source_index)
+                normalized.append({
+                    "sourceIndex": source_index,
+                    "action": action,
+                    "time": time_value,
+                    "reason": str(item.get("reason") or "")[:300],
+                    "title": str(source.get("title") or "Hoạt động"),
+                })
+
+            if seen != set(source_by_index):
+                raise ValueError("proposal must include each unfinished activity")
+            summary = str(proposal.get("summary") or "").strip()
+            if not summary:
+                raise ValueError("summary is required")
+            return {"summary": summary[:500], "activities": normalized}
+        except (json.JSONDecodeError, TypeError, ValueError) as error:
+            logger.error("Invalid AI itinerary adjustment response: %s", error)
+            raise HTTPException(
+                status_code=502,
+                detail="AI trả về phương án lịch trình không hợp lệ. Vui lòng thử lại.",
+            )
+
+    async def chat_with_ai(self, request: ChatRequest) -> Dict[str, Any]:
+        """Answer travel questions using the trip context and verified catalog data."""
+        try:
+            trip_context = request.tripContext
+            destination = str(trip_context.get("destination") or "").strip()
+            lodging_query = bool(re.search(
+                r"\b(khach san|hotel|homestay|cho nghi|cho o|phong|nha nghi|resort|hostel|motel|"
+                r"accommodation|lodging|room)\b",
+                self._normalize_search_text(request.message),
+            ))
+            place_query = bool(re.search(
+                r"\b(dia diem|tham quan|quan an|nha hang|an gi|choi gi|di dau|gia ve|"
+                r"goi y|gan day|gan do|cafe|ca phe|du lich|restaurant|attraction|"
+                r"things to do|tourist spot)\b",
+                self._normalize_search_text(request.message),
+            ))
+
+            places: List[Dict[str, Any]] = []
+            accommodations: List[Dict[str, Any]] = []
+            retrieval_context: Dict[str, Any] = {}
+            if place_query and destination:
+                places = await asyncio.to_thread(
+                    self._search_destination_catalog,
+                    destination,
+                    request.message,
+                )
+                if not places:
+                    places = await self._search_google_places(
+                        request.message,
+                        destination,
+                    )
+                retrieval_context["destination_places"] = places
+
+            hotel_search_url = None
+            hotel_search_links = []
+            if lodging_query and destination:
+                accommodations = await asyncio.to_thread(
+                    self._load_accommodation_suggestions,
+                    destination,
+                )
+                if not accommodations:
+                    accommodations = await self._search_google_hotels(destination)
+                hotel_search_links = self._accommodation_search_links(trip_context)
+                hotel_search_url = next(
+                    (
+                        item["url"]
+                        for item in hotel_search_links
+                        if item["provider"] == "Booking.com"
+                    ),
+                    None,
+                )
+                availability_note = (
+                    "TripHero chưa tra được giá hoặc phòng trống trực tiếp. Mở một trong các trang tìm kiếm "
+                    "bên dưới để xem thông tin mới nhất; giá và tình trạng phòng do nhà cung cấp xác nhận."
+                )
+                retrieval_context["accommodation_search"] = {
+                    "results": accommodations,
+                    "availability_note": availability_note,
+                    "search_links": hotel_search_links,
+                }
+
             user_input = AiPromptBuilder.build_chat_prompt(
                 message=request.message,
-                trip_context=request.tripContext
+                trip_context=trip_context,
+                retrieved_context=retrieval_context,
             )
 
             # Chuẩn bị lịch sử theo format Groq (OpenAI style)
             history = []
-            for msg in request.history:
+            for msg in request.history[-12:]:
                 role = "user" if msg.sender == "user" else "assistant"
                 history.append({"role": role, "content": msg.text})
 
-            # Gọi AI dùng model 8b siêu nhanh
             reply = await self._call_ai_core(user_input, is_json=False, chat_history=history, model_id=self.model_id)
 
-            return reply
+            return {
+                "reply": reply,
+                "places": places,
+                "accommodations": accommodations,
+                "hotelSearchUrl": hotel_search_url,
+                "hotelSearchLinks": hotel_search_links,
+                "availabilityNote": (
+                    availability_note if lodging_query and destination else None
+                ),
+            }
 
         except HTTPException:
             raise
         except Exception as e:
             logger.error(f"--- LỖI HỆ THỐNG AI (CHAT) --- {e}")
             raise HTTPException(status_code=500, detail="Không thể gửi tin nhắn lúc này.")
+
+    @staticmethod
+    def _normalize_search_text(value: str) -> str:
+        normalized = unicodedata.normalize("NFD", value.lower())
+        normalized = "".join(
+            char for char in normalized if unicodedata.category(char) != "Mn"
+        )
+        return normalized.replace("đ", "d")
+
+    @staticmethod
+    def _price_updated_at(value: Any) -> Optional[datetime]:
+        if isinstance(value, datetime):
+            return value
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+        if hasattr(value, "to_datetime"):
+            return value.to_datetime()
+        return None
+
+    def _load_accommodation_suggestions(
+        self,
+        destination: str,
+    ) -> List[Dict[str, Any]]:
+        """Load curated lodging records; only expose prices verified within 30 days."""
+        if not self._db:
+            return []
+
+        normalized_destination = self._normalize_search_text(destination).strip()
+        documents = (
+            self._db.collection("accommodations")
+            .where("destinationLowerCase", "==", normalized_destination)
+            .limit(30)
+            .stream()
+        )
+        now = datetime.now(timezone.utc)
+        results = []
+        for document in documents:
+            data = document.to_dict() or {}
+            if data.get("isActive") is False:
+                continue
+
+            price = data.get("pricePerNight")
+            currency = str(data.get("currency") or "VND")
+            verified_at = self._price_updated_at(data.get("verifiedAt"))
+            if verified_at and verified_at.tzinfo is None:
+                verified_at = verified_at.replace(tzinfo=timezone.utc)
+            is_price_current = (
+                isinstance(price, (int, float))
+                and verified_at is not None
+                and (now - verified_at).days <= 30
+                and verified_at <= now
+            )
+            result = {
+                "id": document.id,
+                "name": str(data.get("name") or "Chỗ nghỉ"),
+                "type": str(data.get("type") or "Accommodation"),
+                "address": str(data.get("address") or ""),
+                "rating": data.get("rating"),
+                "priceLabel": (
+                    f"{price:,.0f} {currency}/đêm (tham khảo, xác nhận lại)"
+                    if is_price_current
+                    else "Chưa có giá phòng được xác minh gần đây"
+                ),
+                "mapsUrl": data.get("mapsUrl") or "",
+                "sourceUrl": data.get("sourceUrl") or data.get("mapsUrl") or "",
+                "source": "Danh mục TripHero",
+            }
+            results.append(result)
+        return results
+
+    def _search_destination_catalog(
+        self,
+        destination: str,
+        message: str,
+    ) -> List[Dict[str, Any]]:
+        if not self._db:
+            return []
+
+        documents = (
+            self._db.collection("destinations")
+            .where("province", "==", destination)
+            .limit(100)
+            .stream()
+        )
+        places = [{"id": doc.id, **(doc.to_dict() or {})} for doc in documents]
+        if not places:
+            normalized_destination = self._normalize_search_text(destination).strip()
+            fallback_documents = (
+                self._db.collection("destinations")
+                .order_by("trendingScore", direction="DESCENDING")
+                .limit(100)
+                .stream()
+            )
+            places = [
+                {"id": doc.id, **(doc.to_dict() or {})}
+                for doc in fallback_documents
+                if self._normalize_search_text(
+                    str((doc.to_dict() or {}).get("province") or "")
+                ).strip() == normalized_destination
+            ]
+        if not places:
+            return []
+
+        normalized_message = self._normalize_search_text(message)
+        terms = [
+            term for term in re.findall(r"[a-z0-9]{3,}", normalized_message)
+            if term not in {"cho", "giup", "minh", "voi", "nay", "tai", "mot", "vai"}
+        ]
+        food_query = bool(re.search(
+            r"\b(quan an|nha hang|an gi|mon an|am thuc|cafe|ca phe)\b",
+            normalized_message,
+        ))
+        attraction_query = bool(re.search(
+            r"\b(tham quan|dia diem|choi gi|di dau|gia ve|du lich)\b",
+            normalized_message,
+        ))
+
+        ranked = []
+        for place in places:
+            searchable = self._normalize_search_text(" ".join(
+                str(place.get(field) or "")
+                for field in ("name", "category", "description", "address")
+            ) + " " + " ".join(
+                str(item)
+                for field in ("tags", "topActivities", "searchKeywords")
+                for item in (
+                    place.get(field)
+                    if isinstance(place.get(field), list)
+                    else [place.get(field)] if place.get(field) else []
+                )
+            ))
+            score = sum(1 for term in terms if term in searchable)
+            category = self._normalize_search_text(str(place.get("category") or ""))
+            if food_query and any(
+                word in category
+                for word in ("am thuc", "nha hang", "quan an", "an uong")
+            ):
+                score += 3
+            if attraction_query and any(word in category for word in ("tham quan", "van hoa", "thien nhien", "di tich")):
+                score += 1
+            ranked.append((score, place))
+
+        ranked.sort(
+            key=lambda item: (
+                item[0],
+                float(item[1].get("averageRating") or item[1].get("rating") or 0),
+                int(item[1].get("trendingScore") or 0),
+            ),
+            reverse=True,
+        )
+        return [
+            {
+                "id": str(place.get("id") or ""),
+                "name": str(place.get("name") or "Địa điểm"),
+                "category": str(place.get("category") or ""),
+                "address": str(place.get("address") or place.get("province") or ""),
+                "rating": place.get("averageRating") or place.get("rating"),
+                "source": "Danh mục TripHero",
+                "ticketPrice": place.get("ticketPrice"),
+                "priceLabel": (
+                    "Miễn phí"
+                    if place.get("ticketPrice") == 0
+                    else (
+                        f"{place['ticketPrice']:,.0f} "
+                        f"{place.get('ticketCurrency') or 'VND'} (tham khảo)"
+                    )
+                    if isinstance(place.get("ticketPrice"), (int, float))
+                    else "Chưa có giá vé"
+                ),
+                "mapsUrl": (
+                    f"https://www.google.com/maps/search/?api=1&query="
+                    f"{place.get('latitude')},{place.get('longitude')}"
+                    if place.get("latitude") is not None and place.get("longitude") is not None
+                    else (
+                        "https://www.google.com/maps/search/?api=1&"
+                        + str(httpx.QueryParams({
+                            "query": f"{place.get('name') or destination}, {destination}"
+                        }))
+                    )
+                ),
+            }
+            for score, place in ranked[:6]
+            if score > 0 or len(terms) < 3
+        ]
+
+    async def _search_google_places(
+        self,
+        search_query: str,
+        destination: str,
+        *,
+        lodging: bool = False,
+    ) -> List[Dict[str, Any]]:
+        api_key = os.getenv("GOOGLE_PLACES_API_KEY")
+        if not api_key:
+            return []
+
+        query = (
+            f"Khách sạn, homestay tại {destination}"
+            if lodging
+            else f"{search_query} tại {destination}"
+        )
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.post(
+                    "https://places.googleapis.com/v1/places:searchText",
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Goog-Api-Key": api_key,
+                        "X-Goog-FieldMask": (
+                            "places.id,places.displayName,places.formattedAddress,"
+                            "places.rating,places.userRatingCount,places.priceLevel,"
+                            "places.googleMapsUri,places.businessStatus,"
+                            "places.primaryTypeDisplayName"
+                        ),
+                    },
+                    json={
+                        "textQuery": query,
+                        "languageCode": "vi",
+                        "regionCode": "VN",
+                        "pageSize": 5,
+                    },
+                )
+                response.raise_for_status()
+                data = response.json()
+
+            price_levels = {
+                "PRICE_LEVEL_FREE": "Miễn phí",
+                "PRICE_LEVEL_INEXPENSIVE": "Mức giá thấp",
+                "PRICE_LEVEL_MODERATE": "Mức giá trung bình",
+                "PRICE_LEVEL_EXPENSIVE": "Mức giá cao",
+                "PRICE_LEVEL_VERY_EXPENSIVE": "Mức giá rất cao",
+            }
+            return [
+                {
+                    "id": place.get("id", ""),
+                    "name": (place.get("displayName") or {}).get("text")
+                    or ("Chỗ nghỉ" if lodging else "Địa điểm"),
+                    "type": (
+                        "Accommodation"
+                        if lodging
+                        else (place.get("primaryTypeDisplayName") or {}).get(
+                            "text",
+                            "Place",
+                        )
+                    ),
+                    "address": place.get("formattedAddress", ""),
+                    "rating": place.get("rating"),
+                    "priceLabel": (
+                        price_levels.get(place.get("priceLevel"), "Chưa có thông tin giá")
+                        + (
+                            " (không phải giá phòng theo ngày)"
+                            if lodging
+                            else " (mức giá chung, không phải giá vé)"
+                        )
+                    ),
+                    "mapsUrl": place.get("googleMapsUri", ""),
+                    "sourceUrl": place.get("googleMapsUri", ""),
+                    "source": "Google Maps",
+                }
+                for place in data.get("places", [])
+                if place.get("businessStatus") != "CLOSED_PERMANENTLY"
+            ]
+        except (httpx.HTTPError, ValueError) as error:
+            logger.warning("Google Places search failed: %s", error)
+            return []
+
+    async def _search_google_hotels(
+        self,
+        destination: str,
+    ) -> List[Dict[str, Any]]:
+        return await self._search_google_places(
+            "khách sạn",
+            destination,
+            lodging=True,
+        )
+
+    @staticmethod
+    def _accommodation_search_links(
+        trip_context: Dict[str, Any],
+    ) -> List[Dict[str, str]]:
+        destination = str(trip_context.get("destination") or "").strip()
+        if not destination:
+            return []
+
+        try:
+            adults = max(1, int(trip_context.get("totalPeople") or 1))
+        except (TypeError, ValueError):
+            adults = 1
+        rooms = max(1, (adults + 1) // 2)
+        dates = {}
+        for field, query_field in (("startDate", "checkin"), ("endDate", "checkout")):
+            raw_date = trip_context.get(field)
+            try:
+                dates[query_field] = (
+                    raw_date.date().isoformat()
+                    if isinstance(raw_date, datetime)
+                    else datetime.fromisoformat(str(raw_date)).date().isoformat()
+                )
+            except (TypeError, ValueError):
+                continue
+
+        booking_params = {
+            "ss": destination,
+            "group_adults": str(adults),
+            "no_rooms": str(rooms),
+        }
+        booking_params.update(dates)
+
+        agoda_params = {
+            "q": (
+                f"site:agoda.com hotels in {destination} "
+                f"{dates.get('checkin', '')} {dates.get('checkout', '')} "
+                f"{adults} adults {rooms} rooms"
+            ).strip(),
+        }
+
+        google_params = {
+            "q": f"hotels in {destination} for {adults} adults",
+        }
+        if "checkin" in dates:
+            google_params["checkin"] = dates["checkin"]
+        if "checkout" in dates:
+            google_params["checkout"] = dates["checkout"]
+
+        return [
+            {
+                "provider": "Booking.com",
+                "url": (
+                    "https://www.booking.com/searchresults.html?"
+                    + str(httpx.QueryParams(booking_params))
+                ),
+            },
+            {
+                "provider": "Agoda qua Google",
+                "url": "https://www.google.com/search?" + str(httpx.QueryParams(agoda_params)),
+            },
+            {
+                "provider": "Google Hotels",
+                "url": (
+                    "https://www.google.com/travel/search?"
+                    + str(httpx.QueryParams(google_params))
+                ),
+            },
+        ]
 
     async def save_trip_to_db(self, trip_data: Dict[str, Any], user_id: Optional[str] = None, owner_name: Optional[str] = None, owner_photo: Optional[str] = None) -> str:
         """

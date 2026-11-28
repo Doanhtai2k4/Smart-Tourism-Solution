@@ -3,22 +3,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:travel_app/core/extensions/context_theme.dart';
 import 'package:travel_app/features/addtrip/models/travel_gemini_response.dart';
-import 'package:travel_app/features/discovery/providers/discovery_providers.dart';
-import 'package:travel_app/features/discovery/repositories/recommendation_repository.dart';
-import 'package:go_router/go_router.dart';
-import 'package:travel_app/core/routing/app_routes.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class TimelineActivityCard extends ConsumerWidget {
   final Activity activity;
   final String? destination;
+  final String? progressStatus;
+  final ValueChanged<String?>? onProgressChanged;
 
-  const TimelineActivityCard({super.key, required this.activity, this.destination});
+  const TimelineActivityCard({
+    super.key,
+    required this.activity,
+    this.destination,
+    this.progressStatus,
+    this.onProgressChanged,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.colors;
-    final hasLocalId = activity.destinationId != null && activity.destinationId!.isNotEmpty;
+    final hasLocalId =
+        activity.destinationId != null && activity.destinationId!.isNotEmpty;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -30,7 +35,7 @@ class TimelineActivityCard extends ConsumerWidget {
             color: cs.shadow.withAlpha(20),
             blurRadius: 15,
             offset: const Offset(0, 8),
-          )
+          ),
         ],
         border: Border.all(color: cs.primary.withAlpha(30), width: 1),
       ),
@@ -39,7 +44,7 @@ class TimelineActivityCard extends ConsumerWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () => _handleTap(context, ref),
+            onTap: () => _handleTap(context),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
@@ -67,21 +72,30 @@ class TimelineActivityCard extends ConsumerWidget {
                             height: 1.4,
                           ),
                         ),
-                        if (activity.reasoning != null && activity.reasoning!.isNotEmpty) ...[
+                        if (activity.reasoning != null &&
+                            activity.reasoning!.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          _buildReasoningBadge(context, activity.type, activity.reasoning!),
+                          _buildReasoningBadge(
+                            context,
+                            activity.type,
+                            activity.reasoning!,
+                          ),
                         ],
                         const SizedBox(height: 12),
                         Row(
                           children: [
                             Icon(
-                              hasLocalId ? Icons.info_outline : Icons.map_outlined, 
-                              size: 14, 
-                              color: cs.primary
+                              hasLocalId
+                                  ? Icons.info_outline
+                                  : Icons.map_outlined,
+                              size: 14,
+                              color: cs.primary,
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              hasLocalId ? "Xem chi tiết địa điểm" : "Xem trên bản đồ",
+                              hasLocalId
+                                  ? "Xem chi tiết địa điểm"
+                                  : "Xem trên bản đồ",
                               style: GoogleFonts.beVietnamPro(
                                 fontSize: 12,
                                 color: cs.primary,
@@ -89,7 +103,43 @@ class TimelineActivityCard extends ConsumerWidget {
                               ),
                             ),
                           ],
-                        )
+                        ),
+                        if (onProgressChanged != null) ...[
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              ChoiceChip(
+                                avatar: const Icon(
+                                  Icons.check_circle_outline,
+                                  size: 18,
+                                ),
+                                label: const Text('Đã đến'),
+                                selected: progressStatus == 'visited',
+                                onSelected: (selected) => onProgressChanged!(
+                                  selected ? 'visited' : null,
+                                ),
+                              ),
+                              ChoiceChip(
+                                avatar: const Icon(Icons.skip_next, size: 18),
+                                label: const Text('Bỏ qua'),
+                                selected: progressStatus == 'skipped',
+                                onSelected: (selected) => onProgressChanged!(
+                                  selected ? 'skipped' : null,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => _openDirections(context),
+                              icon: const Icon(Icons.directions, size: 18),
+                              label: const Text('Chỉ đường'),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -107,76 +157,154 @@ class TimelineActivityCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleTap(BuildContext context, WidgetRef ref) async {
-    final id = activity.destinationId;
-    
-    // 1. Thử tìm trong database cục bộ nếu có ID
-    if (id != null && id.isNotEmpty) {
-      try {
-        final localDest = await ref.read(destinationDetailsProvider(id).future);
-        if (localDest != null && context.mounted) {
-          context.pushNamed(RouteNames.discoveryDetail, extra: localDest);
-          return;
-        }
-      } catch (e) {
-        debugPrint("Local destination not found, falling back to Maps: $e");
-      }
-    }
+  Future<void> _handleTap(BuildContext context) async {
+    await _openGoogleMaps(context);
+  }
 
-    // AI activities may not include destinationId. Resolve the trip destination
-    // so the detail action still opens the in-app destination page.
-    if (destination != null && destination!.trim().isNotEmpty) {
-      try {
-        final matches = await ref
-            .read(recommendationRepositoryProvider)
-            .searchDestinations(destination!.trim());
-        if (matches.isNotEmpty && context.mounted) {
-          context.pushNamed(RouteNames.discoveryDetail, extra: matches.first);
-          return;
-        }
-      } catch (e) {
-        debugPrint("Destination search failed, falling back to Maps: $e");
-      }
-    }
+  Future<void> _openDirections(BuildContext context) async {
+    final latitude = activity.latitude;
+    final longitude = activity.longitude;
+    final hasCoordinates = latitude != null && longitude != null;
+    final destinationQuery = hasCoordinates
+        ? '$latitude,$longitude'
+        : _extractPlaceName(activity.title);
+    final destinationWithContext =
+        hasCoordinates || destination == null || destination!.isEmpty
+        ? destinationQuery
+        : '$destinationQuery, $destination';
+    final query = Uri.encodeComponent(destinationWithContext);
+    final directionsUrl = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$query',
+    );
 
-    // 2. Phương án dự phòng: Mở Google Maps tìm kiếm theo tên
-    // Loại bỏ emoji để chuỗi tìm kiếm sạch hơn, tránh lỗi trên một số thiết bị
-    var searchTitle = activity.title.replaceAll(RegExp(r'[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F300}-\u{1F5FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]', unicode: true), '').trim();
-    
-    if (destination != null && destination!.isNotEmpty) {
-      final destLower = destination!.toLowerCase();
-      final titleLower = searchTitle.toLowerCase();
-      if (!titleLower.contains(destLower)) {
-        searchTitle = "$searchTitle, $destination";
-      }
-    }
-    
-    final query = Uri.encodeComponent(searchTitle);
-    
-    // Sử dụng geo: intent cho Android để mở trực tiếp app Maps (mượt hơn)
-    final googleMapsUrl = Uri.parse("geo:0,0?q=$query");
-    final fallbackUrl = Uri.parse("https://www.google.com/maps/search/?api=1&query=$query");
-    
     try {
-      if (await canLaunchUrl(googleMapsUrl)) {
-        await launchUrl(googleMapsUrl);
-      } else if (await canLaunchUrl(fallbackUrl)) {
-        await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
-      } else {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Không thể tìm thấy ứng dụng bản đồ")),
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint("Error launching maps: $e");
-      // Cố gắng mở link web nếu mọi thứ khác thất bại
-      await launchUrl(fallbackUrl, mode: LaunchMode.externalApplication);
+      final opened = await launchUrl(
+        directionsUrl,
+        mode: LaunchMode.externalApplication,
+      );
+      if (opened) return;
+    } catch (error) {
+      debugPrint('Error launching directions URL: $error');
+    }
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể mở ứng dụng bản đồ')),
+      );
     }
   }
 
-  Widget _buildReasoningBadge(BuildContext context, String? type, String reasoning) {
+  static const _actionPrefixes = [
+    'tham quan',
+    'thăm quan',
+    'khám phá',
+    'check-in',
+    'check in',
+    'ghé thăm',
+    'thưởng thức',
+    'trải nghiệm',
+    'tham gia',
+    'tắm biển',
+    'đi bộ',
+    'dạo chơi',
+    'ăn sáng',
+    'ăn trưa',
+    'ăn tối',
+    'ăn đêm',
+    'bữa sáng',
+    'bữa trưa',
+    'bữa tối',
+    'thăm',
+    'ghé',
+    'ngắm',
+    'dạo',
+  ];
+
+  /// Lấy tên quán/địa điểm từ title, bỏ hành động kiểu "Bữa sáng tại", "Tham quan".
+  String _extractPlaceName(String rawTitle) {
+    var title = rawTitle
+        .replaceAll(
+          RegExp(
+            r'[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]',
+            unicode: true,
+          ),
+          '',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    if (title.isEmpty) return title;
+
+    final lower = title.toLowerCase();
+
+    int atIndex = lower.indexOf(' tại ');
+    if (atIndex < 0) atIndex = lower.indexOf(' ở ');
+    if (atIndex >= 0) {
+      final after = title
+          .substring(atIndex)
+          .replaceFirst(RegExp(r'^\s+(tại|ở)\s+', caseSensitive: false), '');
+      if (after.trim().length >= 3) {
+        title = after.trim();
+      }
+    } else {
+      for (final prefix in _actionPrefixes) {
+        if (lower == prefix) {
+          return title;
+        }
+        if (lower.startsWith('$prefix ')) {
+          title = title.substring(prefix.length).trim();
+          break;
+        }
+      }
+    }
+
+    return title.split(RegExp(r'\s+[-–—]\s+')).first.trim();
+  }
+
+  Future<void> _openGoogleMaps(BuildContext context) async {
+    var searchTitle = _extractPlaceName(activity.title);
+
+    if (destination != null && destination!.isNotEmpty) {
+      final destLower = destination!.toLowerCase();
+      if (!searchTitle.toLowerCase().contains(destLower)) {
+        searchTitle = "$searchTitle, $destination";
+      }
+    }
+
+    debugPrint('MAPS SEARCH: "$searchTitle" (raw title: "${activity.title}")');
+    final query = Uri.encodeComponent(searchTitle);
+    final webUrl = Uri.parse(
+      "https://www.google.com/maps/search/?api=1&query=$query",
+    );
+    final geoUrl = Uri.parse("geo:0,0?q=$query");
+
+    try {
+      final opened = await launchUrl(
+        webUrl,
+        mode: LaunchMode.externalApplication,
+      );
+      if (opened) return;
+    } catch (e) {
+      debugPrint("Error launching Google Maps web URL: $e");
+    }
+
+    try {
+      await launchUrl(geoUrl, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint("Error launching geo intent: $e");
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Không thể mở Google Maps")),
+        );
+      }
+    }
+  }
+
+  Widget _buildReasoningBadge(
+    BuildContext context,
+    String? type,
+    String reasoning,
+  ) {
     Color badgeColor;
     IconData badgeIcon;
 

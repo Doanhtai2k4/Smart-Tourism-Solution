@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:travel_app/features/trip/screen/widgets/accomodation_section.dart';
 import 'package:travel_app/features/trip/screen/widgets/budget_card.dart';
-import 'package:travel_app/features/trip/screen/widgets/map_section.dart';
 import 'package:travel_app/features/trip/screen/widgets/mark_visited_button.dart';
 import 'package:travel_app/features/trip/screen/widgets/section_header.dart';
 import 'package:travel_app/features/trip/screen/widgets/timeline_activity_card.dart';
@@ -16,6 +15,7 @@ import 'package:travel_app/features/trip/screen/widgets/user_preferences_section
 import 'package:travel_app/features/trip/screen/widgets/weather_section.dart';
 import '../../weather/screens/widgets/weather_widget.dart';
 import 'package:travel_app/shared/models/travel_db_model.dart';
+import 'package:travel_app/features/addtrip/models/travel_gemini_response.dart';
 import 'package:intl/intl.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/notification_service.dart';
@@ -32,6 +32,7 @@ import '../../settings/provider/settings_provider.dart';
 import '../provider/user_trips_provider.dart';
 import '../../auth/provider/auth_providers.dart';
 import 'package:travel_app/features/packing/screens/packing_list_screen.dart';
+import 'package:travel_app/features/addtrip/repository/ai_backend_service.dart';
 
 class TripDetailPage extends ConsumerStatefulWidget {
   final String travelId;
@@ -45,6 +46,7 @@ class TripDetailPage extends ConsumerStatefulWidget {
 class _TripDetailPageState extends ConsumerState<TripDetailPage> {
   AppLocalizations get l10n => context.l10n;
   bool _languageDialogShown = false;
+  int? _adjustingDayIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +75,10 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
         }
 
         final tripData = snapshot.data!.data() as Map<String, dynamic>;
+        final rawActivityProgress = tripData['activityProgress'];
+        final activityProgress = rawActivityProgress is Map
+            ? Map<String, dynamic>.from(rawActivityProgress)
+            : <String, dynamic>{};
         // Đảm bảo travelId luôn chính xác từ document ID
         final trip = TravelDbModel.fromJson({
           ...tripData,
@@ -80,7 +86,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
         });
 
         _checkAndShowLanguageDialog(trip);
-        return _buildTripContent(context, ref, trip);
+        return _buildTripContent(context, ref, trip, activityProgress);
       },
     );
   }
@@ -113,149 +119,160 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     }
   }
 
-  Widget _buildTripContent(BuildContext context, WidgetRef ref, TravelDbModel trip) {
+  Widget _buildTripContent(
+    BuildContext context,
+    WidgetRef ref,
+    TravelDbModel trip,
+    Map<String, dynamic> activityProgress,
+  ) {
     return Scaffold(
       backgroundColor: context.colors.surface,
       body: Stack(
         children: [
           CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          _buildSliverAppBar(context, trip),
-          
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 24, left: 20, right: 20),
-              child: UserPreferencesSection(trip: trip),
-            ),
-          ),
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              _buildSliverAppBar(context, trip),
 
-          SliverToBoxAdapter(
-            child: _buildMembersSection(context, trip),
-          ),
-
-          SliverToBoxAdapter(
-            child: _buildPackingListCard(context, trip),
-          ),
-          
-          SliverToBoxAdapter(
-            child: _buildExpenseTrackerCard(context, trip),
-          ),
-
-          SliverToBoxAdapter(
-            child: _buildVaultCard(context, trip),
-          ),
-
-          SliverToBoxAdapter(
-            child: _buildEmergencyCard(context, trip),
-          ),
-
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 32, 20, 8),
-              child: SectionHeader(
-                icon: Icons.calendar_today_outlined,
-                title: context.l10n.dailyItinerary,
-              ),
-            ),
-          ),
-
-          // Timeline Content
-          ...trip.dailyPlan.asMap().entries.map(
-                (entry) => _buildDayTimelineSliver(context, entry.value, entry.key, trip.destination),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 24, left: 20, right: 20),
+                  child: UserPreferencesSection(trip: trip),
+                ),
               ),
 
-          // Additional Sections
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (trip.accommodationSuggestions.isNotEmpty)
-                    AccommodationSection(suggestions: trip.accommodationSuggestions),
+              SliverToBoxAdapter(child: _buildMembersSection(context, trip)),
 
-                  const SizedBox(height: 24),
+              SliverToBoxAdapter(child: _buildPackingListCard(context, trip)),
 
-                  TransportationSection(details: trip.transportationDetails),
+              SliverToBoxAdapter(
+                child: _buildExpenseTrackerCard(context, trip),
+              ),
 
-                  const SizedBox(height: 24),
+              SliverToBoxAdapter(child: _buildVaultCard(context, trip)),
 
-                  if (trip.destinationLat != null && trip.destinationLng != null)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SectionHeader(
-                          icon: Icons.wb_sunny_outlined,
-                          title: "Dự báo thời tiết chuyến đi",
+              SliverToBoxAdapter(child: _buildEmergencyCard(context, trip)),
+
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 8),
+                  child: SectionHeader(
+                    icon: Icons.calendar_today_outlined,
+                    title: context.l10n.dailyItinerary,
+                  ),
+                ),
+              ),
+
+              // Timeline Content
+              ...trip.dailyPlan.asMap().entries.map(
+                (entry) => _buildDayTimelineSliver(
+                  context,
+                  entry.value,
+                  entry.key,
+                  trip,
+                  activityProgress,
+                  ref,
+                ),
+              ),
+
+              // Additional Sections
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 24),
+
+                      AccommodationSection(
+                        suggestions: trip.accommodationSuggestions,
+                        destination: trip.destination,
+                        startDate: trip.startDate,
+                        endDate: trip.endDate,
+                        totalPeople: trip.totalPeople,
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      TransportationSection(
+                        details: trip.transportationDetails,
+                        additionalTips: trip.additionalTips,
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      if (trip.destinationLat != null &&
+                          trip.destinationLng != null)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SectionHeader(
+                              icon: Icons.wb_sunny_outlined,
+                              title: "Dự báo thời tiết chuyến đi",
+                            ),
+                            TripWeatherWidget(
+                              travelId: trip.travelId,
+                              destination: trip.destination,
+                              lat: trip.destinationLat!,
+                              lng: trip.destinationLng!,
+                              startDate: trip.startDate,
+                              endDate: trip.endDate,
+                            ),
+                          ],
                         ),
-                        TripWeatherWidget(
-                          travelId: trip.travelId,
-                          destination: trip.destination,
-                          lat: trip.destinationLat!,
-                          lng: trip.destinationLng!,
-                          startDate: trip.startDate,
-                          endDate: trip.endDate,
-                        ),
-                      ],
-                    ),
 
-                  const SizedBox(height: 24),
+                      const SizedBox(height: 24),
 
-                  MapSection(
-                    currentLat: trip.currentLat ?? 0,
-                    currentLng: trip.currentLng ?? 0,
-                    destinationLat: trip.destinationLat ?? 0,
-                    destinationLng: trip.destinationLng ?? 0,
-                    destinationName: trip.destination,
+                      BudgetCard(
+                        budget: trip.budget?.toString() ?? '0',
+                        budgetType: trip.budgetType,
+                        destination: trip.destination,
+                        startDate: trip.startDate,
+                        endDate: trip.endDate,
+                      ),
+                      const SizedBox(height: 48),
+
+                      MarkVisitedButton(
+                        isVisited:
+                            trip.isVisited || trip.status == TripStatus.visited,
+                        onPressed: () async {
+                          final confirmed = await AppDialog.confirm(
+                            context,
+                            title: "Hoàn thành chuyến đi",
+                            message:
+                                "Bạn đã hoàn thành chuyến đi này và muốn lưu vào lịch sử?",
+                            confirmText: "Đồng ý",
+                            cancelText: "Bỏ qua",
+                          );
+
+                          if (confirmed != true) return;
+
+                          try {
+                            await ref
+                                .read(tripStatusProvider.notifier)
+                                .markAsVisited(widget.travelId);
+
+                            if (!context.mounted) return;
+                            context.showSuccessSnack(
+                              "Đã thêm vào lịch sử chuyến đi!",
+                            );
+                            context.pop(); // Quay lại màn hình trước
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            context.showErrorSnack(
+                              context.l10n.somethingWentWrong,
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 100),
+                    ],
                   ),
-
-                  const SizedBox(height: 24),
-
-                  BudgetCard(
-                    budget: trip.budget?.toString() ?? '0',
-                    budgetType: trip.budgetType,
-                    destination: trip.destination,
-                    startDate: trip.startDate,
-                    endDate: trip.endDate,
-                  ),
-                  const SizedBox(height: 48),
-
-                  MarkVisitedButton(
-                    isVisited: trip.isVisited || trip.status == TripStatus.visited,
-                    onPressed: () async {
-                      final confirmed = await AppDialog.confirm(
-                        context,
-                        title: "Hoàn thành chuyến đi",
-                        message: "Bạn đã hoàn thành chuyến đi này và muốn lưu vào lịch sử?",
-                        confirmText: "Đồng ý",
-                        cancelText: "Bỏ qua",
-                      );
-
-                      if (confirmed != true) return;
-
-                      try {
-                        await ref
-                            .read(tripStatusProvider.notifier)
-                            .markAsVisited(widget.travelId);
-
-                        if (!context.mounted) return;
-                        context.showSuccessSnack("Đã thêm vào lịch sử chuyến đi!");
-                        context.pop(); // Quay lại màn hình trước
-                      } catch (_) {
-                        if (!context.mounted) return;
-                        context.showErrorSnack(context.l10n.somethingWentWrong);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 100),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
-      Positioned(
+          Positioned(
             right: 16,
             bottom: 16,
             child: Builder(
@@ -283,7 +300,6 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                         size: 28,
                       ),
                     ),
-
                   ],
                 );
               },
@@ -296,7 +312,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
 
   Widget _buildSliverAppBar(BuildContext context, TravelDbModel trip) {
     final cs = context.colors;
-    
+
     return SliverAppBar(
       expandedHeight: 300,
       pinned: true,
@@ -308,7 +324,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
             color: Colors.black26,
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white),
+          child: const Icon(
+            Icons.arrow_back_ios_new,
+            size: 18,
+            color: Colors.white,
+          ),
         ),
         onPressed: () => context.pop(),
       ),
@@ -328,11 +348,15 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           ),
           onPressed: () async {
             final newStatus = !trip.isFavorite;
-            await ref.read(tripStatusProvider.notifier).toggleFavorite(trip.travelId, newStatus);
+            await ref
+                .read(tripStatusProvider.notifier)
+                .toggleFavorite(trip.travelId, newStatus);
             ref.invalidate(tripByIdProvider(trip.travelId));
             if (context.mounted) {
               context.showSuccessSnack(
-                newStatus ? context.l10n.added_to_favorites : context.l10n.removed_from_favorites,
+                newStatus
+                    ? context.l10n.added_to_favorites
+                    : context.l10n.removed_from_favorites,
               );
             }
           },
@@ -345,9 +369,14 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 color: Colors.black26,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.edit_outlined, size: 20, color: Colors.white),
+              child: const Icon(
+                Icons.edit_outlined,
+                size: 20,
+                color: Colors.white,
+              ),
             ),
-            onPressed: () => context.pushNamed(RouteNames.planTrip, extra: trip),
+            onPressed: () =>
+                context.pushNamed(RouteNames.planTrip, extra: trip),
           ),
           IconButton(
             icon: Container(
@@ -356,12 +385,15 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 color: Colors.black26,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.delete_outline, size: 20, color: Colors.white),
+              child: const Icon(
+                Icons.delete_outline,
+                size: 20,
+                color: Colors.white,
+              ),
             ),
             onPressed: () => _showDeleteDialog(context, ref, trip),
           ),
-        ]
-        else
+        ] else
           IconButton(
             icon: Container(
               padding: const EdgeInsets.all(8),
@@ -402,7 +434,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                   Text(
+                  Text(
                     trip.destination,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -418,9 +450,18 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        _buildSummaryTag(Icons.calendar_month, context.l10n.days_count(trip.totalDays)),
-                        _buildSummaryTag(Icons.account_balance_wallet, trip.budget ?? "Chưa cập nhật"),
-                        _buildSummaryTag(Icons.speed, trip.pace ?? context.l10n.pace_moderate),
+                        _buildSummaryTag(
+                          Icons.calendar_month,
+                          context.l10n.days_count(trip.totalDays),
+                        ),
+                        _buildSummaryTag(
+                          Icons.account_balance_wallet,
+                          trip.budget ?? "Chưa cập nhật",
+                        ),
+                        _buildSummaryTag(
+                          Icons.speed,
+                          trip.pace ?? context.l10n.pace_moderate,
+                        ),
                       ],
                     ),
                   ),
@@ -460,9 +501,22 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildDayTimelineSliver(BuildContext context, dynamic dayPlan, int index, String destination) {
+  Widget _buildDayTimelineSliver(
+    BuildContext context,
+    DayPlan dayPlan,
+    int index,
+    TravelDbModel trip,
+    Map<String, dynamic> activityProgress,
+    WidgetRef ref,
+  ) {
     // Mặc định chỉ mở (expand) ngày đầu tiên
     final initiallyExpanded = index == 0;
+    final completedActivities = List.generate(dayPlan.activities.length, (
+      activityIndex,
+    ) {
+      final status = activityProgress['day_${index}_activity_$activityIndex'];
+      return status == 'visited' || status == 'skipped';
+    }).where((isComplete) => isComplete).length;
 
     return SliverToBoxAdapter(
       child: Container(
@@ -473,11 +527,17 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: initiallyExpanded,
-            tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 4,
+            ),
             title: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: context.colors.primary.withAlpha(20),
                     borderRadius: BorderRadius.circular(10),
@@ -500,20 +560,72 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                     color: context.colors.onSurfaceVariant,
                   ),
                 ),
+                const Spacer(),
+                Text(
+                  '$completedActivities/${dayPlan.activities.length} xong',
+                  style: GoogleFonts.beVietnamPro(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
             children: [
               Padding(
                 padding: const EdgeInsets.only(left: 20, right: 20, bottom: 16),
                 child: Column(
-                  children: List.generate(
-                    dayPlan.activities.length,
-                    (actIndex) {
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _adjustingDayIndex == null
+                            ? () => _requestItineraryAdjustment(
+                                context,
+                                trip,
+                                dayPlan,
+                                index,
+                                activityProgress,
+                              )
+                            : null,
+                        icon: _adjustingDayIndex == index
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.auto_awesome_outlined, size: 18),
+                        label: Text(
+                          _adjustingDayIndex == index
+                              ? 'Đang điều chỉnh...'
+                              : 'Điều chỉnh lịch với AI',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(dayPlan.activities.length, (actIndex) {
                       final activity = dayPlan.activities[actIndex];
                       final isLast = actIndex == dayPlan.activities.length - 1;
-                      return _buildActivityTimelineRow(context, activity, isLast, destination);
-                    },
-                  ),
+                      final progressKey = 'day_${index}_activity_$actIndex';
+                      final status = activityProgress[progressKey];
+                      return _buildActivityTimelineRow(
+                        context,
+                        activity,
+                        isLast,
+                        trip.destination,
+                        status is String ? status : null,
+                        onProgressChanged: (newStatus) => _saveActivityProgress(
+                          context,
+                          ref,
+                          index,
+                          actIndex,
+                          newStatus,
+                        ),
+                      );
+                    }),
+                  ],
                 ),
               ),
             ],
@@ -523,7 +635,294 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildActivityTimelineRow(BuildContext context, dynamic activity, bool isLast, String destination) {
+  Future<void> _requestItineraryAdjustment(
+    BuildContext context,
+    TravelDbModel trip,
+    DayPlan dayPlan,
+    int dayIndex,
+    Map<String, dynamic> activityProgress,
+  ) async {
+    final completedIndexes = <int>[];
+    for (var index = 0; index < dayPlan.activities.length; index++) {
+      final status = activityProgress['day_${dayIndex}_activity_$index'];
+      if (status == 'visited' || status == 'skipped') {
+        completedIndexes.add(index);
+      }
+    }
+    if (completedIndexes.length == dayPlan.activities.length) {
+      context.showInfoSnack('Các hoạt động trong ngày này đã được hoàn thành.');
+      return;
+    }
+
+    final requestDetails = await _showAdjustmentRequestDialog(context);
+    if (requestDetails == null || !context.mounted) return;
+
+    setState(() => _adjustingDayIndex = dayIndex);
+    try {
+      final expectedActivities = <Map<String, dynamic>>[];
+      for (final Activity activity in dayPlan.activities) {
+        expectedActivities.add({
+          'time': activity.time,
+          'title': activity.title,
+          'destinationId': activity.destinationId,
+          'description': activity.description,
+          if (activity.type != null) 'type': activity.type,
+          if (activity.reasoning != null) 'reasoning': activity.reasoning,
+          if (activity.latitude != null) 'latitude': activity.latitude,
+          if (activity.longitude != null) 'longitude': activity.longitude,
+        });
+      }
+      final proposal = await ref
+          .read(aiBackendServiceProvider)
+          .adjustItinerary(
+            destination: trip.destination,
+            date: dayPlan.date,
+            dayNumber: dayPlan.day,
+            currentTime: requestDetails['currentTime']!,
+            reason: requestDetails['reason']!,
+            details: requestDetails['details']!,
+            activities: expectedActivities,
+            completedActivityIndexes: completedIndexes,
+          );
+      if (!context.mounted) return;
+
+      final shouldApply = await _showItineraryAdjustmentPreview(
+        context,
+        proposal,
+      );
+      if (shouldApply == null || !context.mounted) return;
+
+      await ref
+          .read(tripStatusProvider.notifier)
+          .applyItineraryAdjustment(
+            travelId: trip.travelId,
+            dayIndex: dayIndex,
+            expectedActivities: expectedActivities,
+            adjustedActivities: shouldApply,
+          );
+      if (context.mounted) {
+        context.showSuccessSnack('Đã cập nhật lịch trình cho ngày này.');
+      }
+    } catch (error) {
+      if (context.mounted) {
+        context.showErrorSnack('Không thể điều chỉnh lịch trình: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _adjustingDayIndex = null);
+    }
+  }
+
+  Future<Map<String, String>?> _showAdjustmentRequestDialog(
+    BuildContext context,
+  ) async {
+    var reason = 'delay';
+    var currentTime = DateFormat('HH:mm').format(DateTime.now());
+    final detailsController = TextEditingController();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Điều chỉnh lịch trình'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Tình huống và thời điểm bạn có thể đi tiếp:'),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children:
+                    const [
+                      ('delay', 'Đang bị trễ'),
+                      ('rain', 'Trời mưa'),
+                      ('closed', 'Địa điểm đóng cửa'),
+                      ('incident', 'Sự cố khác'),
+                    ].map((option) {
+                      return ChoiceChip(
+                        label: Text(option.$2),
+                        selected: reason == option.$1,
+                        onSelected: (_) =>
+                            setDialogState(() => reason = option.$1),
+                      );
+                    }).toList(),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final selectedTime = await showTimePicker(
+                    context: dialogContext,
+                    initialTime: TimeOfDay.now(),
+                    helpText: 'Bạn có thể tiếp tục từ mấy giờ?',
+                  );
+                  if (selectedTime != null) {
+                    setDialogState(
+                      () => currentTime =
+                          '${selectedTime.hour.toString().padLeft(2, '0')}:'
+                          '${selectedTime.minute.toString().padLeft(2, '0')}',
+                    );
+                  }
+                },
+                icon: const Icon(Icons.access_time),
+                label: Text('Tiếp tục từ $currentTime'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: detailsController,
+                maxLength: 500,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Chi tiết (không bắt buộc)',
+                  hintText: 'Ví dụ: địa điểm nào đóng cửa hoặc bạn đang ở đâu',
+                ),
+              ),
+              const Text(
+                'AI chỉ sắp xếp lại các hoạt động hiện có hoặc đề xuất bỏ qua.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, {
+                'reason': reason,
+                'details': detailsController.text.trim(),
+                'currentTime': currentTime,
+              }),
+              child: const Text('Tạo phương án'),
+            ),
+          ],
+        ),
+      ),
+    );
+    detailsController.dispose();
+    return result;
+  }
+
+  Future<List<Map<String, dynamic>>?> _showItineraryAdjustmentPreview(
+    BuildContext context,
+    Map<String, dynamic> proposal,
+  ) {
+    final activities = (proposal['activities'] as List)
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    return showDialog<List<Map<String, dynamic>>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Phương án mới'),
+          content: SizedBox(
+            width: 420,
+            height: MediaQuery.sizeOf(context).height * 0.55,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(proposal['summary'] as String),
+                const SizedBox(height: 8),
+                const Text(
+                  'Chạm vào giờ để chọn lại giờ cho từng hoạt động.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: ListView.separated(
+                    itemCount: activities.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final activity = activities[index];
+                      final skipped = activity['action'] == 'skip';
+                      final reason = activity['reason'] as String? ?? '';
+                      final timeParts = (activity['time'] as String).split(':');
+                      final hour = int.tryParse(timeParts.first) ?? 9;
+                      final minute = int.tryParse(
+                        timeParts.length > 1 ? timeParts[1] : '',
+                      );
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          skipped
+                              ? Icons.skip_next_outlined
+                              : Icons.schedule_outlined,
+                          color: skipped ? Colors.orange : null,
+                        ),
+                        title: Row(
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                final selectedTime = await showTimePicker(
+                                  context: dialogContext,
+                                  initialTime: TimeOfDay(
+                                    hour: hour.clamp(0, 23),
+                                    minute: (minute ?? 0).clamp(0, 59),
+                                  ),
+                                );
+                                if (selectedTime != null) {
+                                  setDialogState(() {
+                                    activity['time'] =
+                                        '${selectedTime.hour.toString().padLeft(2, '0')}:'
+                                        '${selectedTime.minute.toString().padLeft(2, '0')}';
+                                  });
+                                }
+                              },
+                              child: Text(
+                                activity['time'] as String,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                activity['title'] as String? ?? 'Hoạt động',
+                                style: TextStyle(
+                                  decoration: skipped
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: Text(
+                          '${skipped ? 'Đề xuất bỏ qua' : 'Giữ lại'}'
+                          '${reason.isNotEmpty ? ' · $reason' : ''}',
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, activities),
+              child: const Text('Xác nhận lưu'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActivityTimelineRow(
+    BuildContext context,
+    dynamic activity,
+    bool isLast,
+    String destination,
+    String? progressStatus, {
+    required ValueChanged<String?> onProgressChanged,
+  }) {
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -543,7 +942,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
               ),
             ),
           ),
-          
+
           // Timeline Stem
           Column(
             children: [
@@ -560,7 +959,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                       color: context.colors.primary.withAlpha(80),
                       blurRadius: 4,
                       spreadRadius: 1,
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -573,16 +972,43 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 ),
             ],
           ),
-          
+
           const SizedBox(width: 16),
-          
+
           // Activity Card
           Expanded(
-            child: TimelineActivityCard(activity: activity, destination: destination),
+            child: TimelineActivityCard(
+              activity: activity,
+              destination: destination,
+              progressStatus: progressStatus,
+              onProgressChanged: onProgressChanged,
+            ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _saveActivityProgress(
+    BuildContext context,
+    WidgetRef ref,
+    int dayIndex,
+    int activityIndex,
+    String? status,
+  ) async {
+    try {
+      await ref
+          .read(tripStatusProvider.notifier)
+          .updateActivityProgress(
+            travelId: widget.travelId,
+            dayIndex: dayIndex,
+            activityIndex: activityIndex,
+            status: status,
+          );
+    } catch (error) {
+      if (!context.mounted) return;
+      context.showErrorSnack('Không thể cập nhật tiến độ: $error');
+    }
   }
 
   Future<void> _showDeleteDialog(
@@ -604,10 +1030,14 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     }
   }
 
-  Future<void> _deleteTrip(BuildContext context, WidgetRef ref, TravelDbModel trip) async {
+  Future<void> _deleteTrip(
+    BuildContext context,
+    WidgetRef ref,
+    TravelDbModel trip,
+  ) async {
     try {
       final userModel = ref.read(userInfoProvider);
-      
+
       // Gửi thông báo đến thành viên khác trước khi xóa
       if (trip.memberIds.length > 1) {
         try {
@@ -616,12 +1046,15 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
             memberIds: trip.memberIds,
             excludeUserId: userModel?.uid,
             title: "Chuyến đi đã bị hủy",
-            body: "<b>${userModel?.name}</b> đã xóa chuyến đi đến <b>${trip.destination}</b>.",
+            body:
+                "<b>${userModel?.name}</b> đã xóa chuyến đi đến <b>${trip.destination}</b>.",
             type: 'group_update',
             travelId: widget.travelId,
           );
         } catch (notifErr) {
-          debugPrint("Silent error: Failed to send delete trip notification due to security rules: $notifErr");
+          debugPrint(
+            "Silent error: Failed to send delete trip notification due to security rules: $notifErr",
+          );
         }
       }
 
@@ -655,10 +1088,14 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     }
   }
 
-  Future<void> _leaveTrip(BuildContext context, WidgetRef ref, TravelDbModel trip) async {
+  Future<void> _leaveTrip(
+    BuildContext context,
+    WidgetRef ref,
+    TravelDbModel trip,
+  ) async {
     try {
       final userModel = ref.read(userInfoProvider);
-      
+
       await ref.read(tripStatusProvider.notifier).leaveTrip(widget.travelId);
 
       // Gửi thông báo đến các thành viên còn lại
@@ -668,12 +1105,15 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           memberIds: trip.memberIds,
           excludeUserId: userModel?.uid,
           title: "Thành viên rời nhóm",
-          body: "<b>${userModel?.name}</b> đã rời khỏi chuyến đi đến <b>${trip.destination}</b>.",
+          body:
+              "<b>${userModel?.name}</b> đã rời khỏi chuyến đi đến <b>${trip.destination}</b>.",
           type: 'group_update',
           travelId: widget.travelId,
         );
       } catch (notifErr) {
-        debugPrint("Silent error: Failed to send leave group notification due to security rules: $notifErr");
+        debugPrint(
+          "Silent error: Failed to send leave group notification due to security rules: $notifErr",
+        );
       }
 
       if (!context.mounted) return;
@@ -681,10 +1121,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
       context.pop();
     } catch (e) {
       if (!context.mounted) return;
-      context.showErrorSnack("Không thể rời nhóm lúc này. Vui lòng thử lại sau.");
+      context.showErrorSnack(
+        "Không thể rời nhóm lúc này. Vui lòng thử lại sau.",
+      );
     }
   }
-
 
   Widget _buildPackingListCard(BuildContext context, TravelDbModel trip) {
     return Padding(
@@ -698,7 +1139,8 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 tripId: trip.travelId,
                 destination: trip.destination,
                 days: trip.totalDays,
-                weatherContext: "Thời tiết tại ${trip.destination} vào tháng ${trip.startDate.month}",
+                weatherContext:
+                    "Thời tiết tại ${trip.destination} vào tháng ${trip.startDate.month}",
                 gender: "Unisex",
                 startDate: trip.startDate,
                 endDate: trip.endDate,
@@ -818,23 +1260,27 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   final index = entry.key;
                   final userId = entry.value;
                   final isOwner = userId == trip.userId;
-                  
+
                   return Positioned(
                     left: index * 32.0,
                     child: _buildModernAvatar(context, userId, isOwner, trip),
                   );
                 }),
-                
+
                 // Badge hiển thị số lượng còn lại
                 if (remainingCount > 0)
                   Positioned(
                     left: displayLimit * 32.0,
                     child: _buildCountBadge(context, remainingCount),
                   ),
-                
+
                 // Nút mời thêm thành viên
                 Positioned(
-                  left: (remainingCount > 0 ? (displayLimit + 1) : displayIds.length) * 32.0,
+                  left:
+                      (remainingCount > 0
+                          ? (displayLimit + 1)
+                          : displayIds.length) *
+                      32.0,
                   child: _buildAddMemberAction(context, trip),
                 ),
               ],
@@ -859,10 +1305,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Colors.orange.shade700,
-                Colors.orange.shade400,
-              ],
+              colors: [Colors.orange.shade700, Colors.orange.shade400],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -939,10 +1382,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Colors.teal.shade700,
-                Colors.teal.shade400,
-              ],
+              colors: [Colors.teal.shade700, Colors.teal.shade400],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1019,10 +1459,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Colors.red.shade800,
-                Colors.red.shade500,
-              ],
+              colors: [Colors.red.shade800, Colors.red.shade500],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1085,7 +1522,12 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildModernAvatar(BuildContext context, String userId, bool isOwner, TravelDbModel trip) {
+  Widget _buildModernAvatar(
+    BuildContext context,
+    String userId,
+    bool isOwner,
+    TravelDbModel trip,
+  ) {
     return _MemberAvatar(userId: userId, isOwner: isOwner, trip: trip);
   }
 
@@ -1133,7 +1575,9 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
 
   void _showShareCodeDialog(BuildContext context, TravelDbModel trip) {
     if (trip.shareCode == null || trip.shareCode!.isEmpty) {
-      context.showInfoSnack("Mã chia sẻ đang được khởi tạo, vui lòng thử lại sau.");
+      context.showInfoSnack(
+        "Mã chia sẻ đang được khởi tạo, vui lòng thử lại sau.",
+      );
       return;
     }
 
@@ -1157,7 +1601,9 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
               decoration: BoxDecoration(
                 color: context.colors.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: context.colors.primary.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: context.colors.primary.withValues(alpha: 0.3),
+                ),
               ),
               child: Text(
                 trip.shareCode!,
@@ -1182,7 +1628,9 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 label: const Text("Sao chép mã"),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
             ),
@@ -1210,7 +1658,8 @@ class _MemberAvatar extends ConsumerWidget {
     final userDataAsync = ref.watch(anyUserFutureProvider(userId));
 
     return userDataAsync.when(
-      data: (user) => _buildAvatarUI(context, user.profilePic, user.name ?? "U"),
+      data: (user) =>
+          _buildAvatarUI(context, user.profilePic, user.name ?? "U"),
       loading: () => _buildPlaceholder(context),
       error: (e, _) {
         // Nếu lỗi (ví dụ lỗi quyền), hiển thị avatar mặc định không spinner
@@ -1221,7 +1670,7 @@ class _MemberAvatar extends ConsumerWidget {
 
   Widget _buildAvatarUI(BuildContext context, String? photoUrl, String name) {
     final initials = name.isNotEmpty ? name[0].toUpperCase() : "U";
-    
+
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -1238,7 +1687,7 @@ class _MemberAvatar extends ConsumerWidget {
         radius: 20,
         backgroundColor: const Color(0xFFE4E6EB),
         backgroundImage: getAvatarProvider(photoUrl),
-        child: getAvatarProvider(photoUrl) == null 
+        child: getAvatarProvider(photoUrl) == null
             ? const Icon(Icons.person, color: Color(0xFF8A8D91), size: 24)
             : null,
       ),

@@ -1,5 +1,11 @@
 from fastapi import APIRouter, HTTPException, Request as FastApiRequest
-from models.schemas import TripPlanRequest, PackingListRequest, StandardResponse, JoinTripRequest
+from models.schemas import (
+    ItineraryAdjustmentRequest,
+    TripPlanRequest,
+    PackingListRequest,
+    StandardResponse,
+    JoinTripRequest,
+)
 from typing import Dict, Any
 import logging
 import traceback
@@ -145,6 +151,26 @@ async def regenerate_trip(payload: Dict[str, Any]):
             status="error",
             message=str(e),
             data=None
+        )
+
+@router.post("/adjust-itinerary", response_model=StandardResponse, tags=["AI Trip Planner"])
+async def adjust_itinerary(request: ItineraryAdjustmentRequest):
+    """Create a proposed adjustment for unfinished activities without saving it."""
+    try:
+        from main import ai_service
+        proposal = await ai_service.adjust_itinerary(request)
+        return StandardResponse(
+            status="success",
+            message="Đã tạo phương án điều chỉnh lịch trình.",
+            data=proposal,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("❌ Lỗi khi điều chỉnh lịch trình: %s", e)
+        raise HTTPException(
+            status_code=500,
+            detail="Không thể điều chỉnh lịch trình lúc này.",
         )
 
 @router.post("/join", response_model=StandardResponse, tags=["Trip Management"])

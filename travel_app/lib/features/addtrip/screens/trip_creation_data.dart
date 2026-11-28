@@ -25,8 +25,9 @@ class TripCreationData {
   String transport = '';
   String pace = '';
   String food = '';
-  
+
   List<String> mustVisitPlaceIds = [];
+  List<String> customMustVisitPlaces = [];
 
   void dispose() {
     currentLocation.dispose();

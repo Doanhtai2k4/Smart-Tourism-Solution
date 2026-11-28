@@ -10,6 +10,7 @@ class TripMapWidget extends StatelessWidget {
   final double destinationLat;
   final double destinationLng;
   final String destinationName;
+  final List<TripMapPoint> activityPoints;
   final double height;
 
   const TripMapWidget({
@@ -19,20 +20,57 @@ class TripMapWidget extends StatelessWidget {
     required this.destinationLat,
     required this.destinationLng,
     required this.destinationName,
-    this.height = 250, // Tăng nhẹ chiều cao để nhìn rõ hơn
+    this.activityPoints = const [],
+    this.height = 250,
   });
+
+  static TileLayer mapTiles() {
+    return TileLayer(
+      urlTemplate:
+          'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+      subdomains: const ['a', 'b', 'c', 'd'],
+      userAgentPackageName: 'com.taidev.travel_app',
+    );
+  }
+
+  static bool isValidPoint(double lat, double lng) {
+    return lat.abs() > 0.01 && lng.abs() > 0.01;
+  }
 
   @override
   Widget build(BuildContext context) {
-    // 1. Khởi tạo tọa độ
-    final startPoint = LatLng(currentLat, currentLng);
     final endPoint = LatLng(destinationLat, destinationLng);
+    final hasStart = isValidPoint(currentLat, currentLng);
+    final startPoint = hasStart ? LatLng(currentLat, currentLng) : null;
 
-    // 2. Tính toán điểm trung tâm để bản đồ không bị lệch
-    final centerPoint = LatLng(
-      (currentLat + destinationLat) / 2,
-      (currentLng + destinationLng) / 2,
-    );
+    final points = <LatLng>[
+      if (startPoint != null) startPoint,
+      if (isValidPoint(destinationLat, destinationLng)) endPoint,
+      ...activityPoints.map((point) => LatLng(point.lat, point.lng)),
+    ];
+
+    if (points.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final mapOptions = points.length == 1
+        ? MapOptions(
+            initialCenter: points.first,
+            initialZoom: 13,
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.none,
+            ),
+          )
+        : MapOptions(
+            initialCameraFit: CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints(points),
+              padding: const EdgeInsets.all(36),
+              maxZoom: 14,
+            ),
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.none,
+            ),
+          );
 
     return GestureDetector(
       onTap: () {
@@ -44,6 +82,7 @@ class TripMapWidget extends StatelessWidget {
               destinationLat: destinationLat,
               destinationLng: destinationLng,
               destinationName: destinationName,
+              activityPoints: activityPoints,
             ),
           ),
         );
@@ -51,6 +90,7 @@ class TripMapWidget extends StatelessWidget {
       child: Container(
         height: height,
         decoration: BoxDecoration(
+          color: const Color(0xFFE8F0E8),
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
@@ -66,75 +106,91 @@ class TripMapWidget extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: FlutterMap(
-                  options: MapOptions(
-                    initialCenter: centerPoint,
-                    initialZoom: 5.0, // Zoom xa để thấy cả 2 điểm
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.none, // Tắt kéo thả để làm nút bấm
-                    ),
-                  ),
+                  options: mapOptions,
                   children: [
-            // Lớp nền bản đồ miễn phí
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.hoadev.travel_app',
-            ),
-
-            // Vẽ đường nối giữa vị trí hiện tại và điểm đến
-            PolylineLayer(
-              polylines: [
-                Polyline(
-                  points: [startPoint, endPoint],
-                  color: context.colors.primary,
-                  strokeWidth: 4,
-                  // XÓA 'const' ở đây
-                  pattern: StrokePattern.dashed(segments: [10, 5]),
-                  strokeCap: StrokeCap.round,
-                ),
-              ],
-            ),
-
-            // Đánh dấu các vị trí
-            MarkerLayer(
-              markers: [
-                // Điểm bắt đầu (Vị trí hiện tại)
-                Marker(
-                  point: startPoint,
-                  width: 40,
-                  height: 40,
-                  child: Icon(Icons.my_location, color: context.colors.primary, size: 24),
-                ),
-                // Điểm đến
-                Marker(
-                  point: endPoint,
-                  width: 150, // Rộng hơn để chứa label
-                  height: 60,
-                  child: Column(
-                    children: [
-                      const Icon(Icons.location_on, color: Colors.red, size: 30),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(4),
-                          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)],
-                        ),
-                        child: Text(
-                          destinationName,
-                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.black),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                    mapTiles(),
+                    if (startPoint != null)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: [startPoint, endPoint],
+                            color: context.colors.primary,
+                            strokeWidth: 4,
+                            pattern: StrokePattern.dashed(segments: [10, 5]),
+                            strokeCap: StrokeCap.round,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    MarkerLayer(
+                      markers: [
+                        if (startPoint != null)
+                          Marker(
+                            point: startPoint,
+                            width: 40,
+                            height: 40,
+                            child: Icon(
+                              Icons.my_location,
+                              color: context.colors.primary,
+                              size: 24,
+                            ),
+                          ),
+                        ...activityPoints.map(
+                          (point) => Marker(
+                            point: LatLng(point.lat, point.lng),
+                            width: 28,
+                            height: 28,
+                            child: const Icon(
+                              Icons.place,
+                              color: Color(0xFF0F766E),
+                              size: 26,
+                            ),
+                          ),
+                        ),
+                        Marker(
+                          point: endPoint,
+                          width: 150,
+                          height: 60,
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.location_on,
+                                color: Colors.red,
+                                size: 30,
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(4),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black26,
+                                      blurRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  destinationName,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ), // closes MarkerLayer
-          ], // closes children
-        ), // closes FlutterMap
-      ), // closes ClipRRect
-    ), // closes Positioned.fill
-            // Lớp Overlay hướng dẫn người dùng bấm vào
+              ),
+            ),
             Positioned(
               bottom: 12,
               right: 12,
@@ -151,7 +207,11 @@ class TripMapWidget extends StatelessWidget {
                     SizedBox(width: 6),
                     Text(
                       'Bấm để xem chi tiết lộ trình',
-                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
