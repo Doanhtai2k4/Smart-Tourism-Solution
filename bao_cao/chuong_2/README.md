@@ -15,7 +15,8 @@ Thư mục này là nguồn làm việc cho Chương 2 của báo cáo đồ án
 5. `2.5_activity`: các biểu đồ hoạt động của luồng nghiệp vụ chính.
 6. `2.6_class`: biểu đồ lớp tổng quát và các nhóm lớp miền.
 7. `2.7_sequence`: các biểu đồ tuần tự theo nhóm chức năng.
-8. `2.8_tong_ket`: tổng kết chương.
+8. `2.8_thiet_ke_giao_dien`: nguyên tắc giao diện, sơ đồ điều hướng và thiết kế các màn hình chính.
+9. `2.9_tong_ket`: tổng kết chương.
 
 ## Danh sách sơ đồ
 
