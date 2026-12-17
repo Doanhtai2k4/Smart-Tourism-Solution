@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../services/admin_service.dart';
 import '../../core/services/report_service.dart';
 import 'dashboard_screen.dart';
 import 'user_management_screen.dart';
 import 'location_management_screen.dart';
 import 'report_management_screen.dart';
+import 'review_moderation_screen.dart';
 import 'trip_management_screen.dart';
 
 class AdminMainScreen extends StatefulWidget {
@@ -460,14 +462,19 @@ class AdminPortalBody extends StatefulWidget {
 class _AdminPortalBodyState extends State<AdminPortalBody> {
   int _selectedIndex = 0;
   int _newReportCount = 0;
+  int _pendingReviewCount = 0;
   bool _hasInitialReportSnapshot = false;
+  bool _hasInitialReviewSnapshot = false;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reportsSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reviewsSubscription;
+  final AdminService _adminService = AdminService();
 
   final List<Widget> _screens = [
     const DashboardScreen(),
     const UserManagementScreen(),
     const TripManagementScreen(),
     const LocationManagementScreen(),
+    const ReviewModerationScreen(),
     const ReportManagementScreen(),
   ];
 
@@ -520,11 +527,64 @@ class _AdminPortalBodyState extends State<AdminPortalBody> {
         });
       },
     );
+    _reviewsSubscription = _adminService
+        .getPendingDestinationReviewsStream()
+        .listen(
+          (snapshot) {
+            final addedReviews = _hasInitialReviewSnapshot
+                ? snapshot.docChanges
+                      .where(
+                        (change) =>
+                            (change.type == DocumentChangeType.added ||
+                                change.type == DocumentChangeType.modified) &&
+                            change.doc.data()?['status'] == 'pending',
+                      )
+                      .length
+                : 0;
+            _hasInitialReviewSnapshot = true;
+
+            if (!mounted) return;
+            setState(() => _pendingReviewCount = snapshot.docs.length);
+
+            if (addedReviews > 0) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        addedReviews == 1
+                            ? 'Có đánh giá mới cần duyệt.'
+                            : 'Có $addedReviews đánh giá mới cần duyệt.',
+                      ),
+                      action: SnackBarAction(
+                        label: 'Xem',
+                        onPressed: () => setState(() => _selectedIndex = 4),
+                      ),
+                    ),
+                  );
+              });
+            }
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!mounted) return;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Không theo dõi được đánh giá mới: $error'),
+                ),
+              );
+            });
+          },
+        );
   }
 
   @override
   void dispose() {
     _reportsSubscription?.cancel();
+    _reviewsSubscription?.cancel();
     super.dispose();
   }
 
@@ -573,6 +633,11 @@ class _AdminPortalBodyState extends State<AdminPortalBody> {
         'icon': Icons.location_on_outlined,
         'activeIcon': Icons.location_on,
         'label': 'Địa điểm',
+      },
+      {
+        'icon': Icons.rate_review_outlined,
+        'activeIcon': Icons.rate_review,
+        'label': 'Đánh giá',
       },
       {
         'icon': Icons.flag_outlined,
@@ -711,13 +776,14 @@ class _AdminPortalBodyState extends State<AdminPortalBody> {
                                 : MainAxisAlignment.center,
                             children: [
                               Badge(
+                                backgroundColor: const Color(0xFFDC2626),
+                                textColor: Colors.white,
                                 isLabelVisible:
-                                    item['label'] == 'Báo cáo' &&
-                                    _newReportCount > 0,
+                                    _badgeCountFor(item['label'] as String) > 0,
                                 label: Text(
-                                  _newReportCount > 99
+                                  _badgeCountFor(item['label'] as String) > 99
                                       ? '99+'
-                                      : '$_newReportCount',
+                                      : '${_badgeCountFor(item['label'] as String)}',
                                 ),
                                 child: Icon(
                                   isSelected
@@ -864,5 +930,13 @@ class _AdminPortalBodyState extends State<AdminPortalBody> {
         ],
       ),
     );
+  }
+
+  int _badgeCountFor(String label) {
+    return switch (label) {
+      'Báo cáo' => _newReportCount,
+      'Đánh giá' => _pendingReviewCount,
+      _ => 0,
+    };
   }
 }

@@ -104,6 +104,60 @@ abstract class AppLocalizations {
   /// **'Travel AI'**
   String get appName;
 
+  /// No description provided for @trip_review_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate a destination from your trip'**
+  String get trip_review_title;
+
+  /// No description provided for @trip_review_prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved reviews are public and update the destination rating.'**
+  String get trip_review_prompt;
+
+  /// No description provided for @trip_review_comment_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment about the trip (optional)'**
+  String get trip_review_comment_hint;
+
+  /// No description provided for @trip_review_load_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your trip review.'**
+  String get trip_review_load_failed;
+
+  /// No description provided for @trip_review_destination_not_found.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not find the destination to attach this review.'**
+  String get trip_review_destination_not_found;
+
+  /// No description provided for @trip_review_pending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your review is waiting for admin approval.'**
+  String get trip_review_pending;
+
+  /// No description provided for @trip_review_approved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your review is approved and visible to the community.'**
+  String get trip_review_approved;
+
+  /// No description provided for @trip_review_rejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Your review was rejected and does not affect the destination rating.'**
+  String get trip_review_rejected;
+
+  /// No description provided for @trip_review_locked.
+  ///
+  /// In en, this message translates to:
+  /// **'An administrator locked this review. You can no longer edit it.'**
+  String get trip_review_locked;
+
   /// No description provided for @onboarding_title.
   ///
   /// In en, this message translates to:

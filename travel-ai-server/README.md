@@ -18,7 +18,7 @@ Hệ thống được thiết kế dạng Monolith hiệu năng cao dựa trên 
 
 ### 🌟 Tính năng chính:
 - **Gợi ý Cá nhân hóa (Personalized Recommendations)**: API [get_recommendations](file:///D:/DACN2/triphero_api/main.py#L176-L218) trả về danh sách top 10 địa điểm du lịch phù hợp dựa trên mô hình Two-Tower.
-- **RAG-Augmented AI Trip Planner**: API [generate_trip](file:///D:/DACN2/triphero_api/routers/trip_router.py#L71-L111) sinh lịch trình du lịch chi tiết dạng JSON, tự động nạp danh sách địa điểm gợi ý từ Two-Tower model hoặc địa điểm nổi bật (Trending Places) làm ngữ cảnh (Retrieval-Augmented Generation - RAG).
+- **RAG-Augmented AI Trip Planner**: API `POST /api/v1/trips/generate` nạp địa điểm gợi ý, thời tiết và sự kiện đã xác minh vào ngữ cảnh. Trước khi lưu, backend kiểm tra số/ngày của lịch, thứ tự giờ, điểm bắt buộc, mã địa điểm trong catalog, sự kiện được xác minh và chuẩn hóa ngân sách theo yêu cầu người dùng; phản hồi không đạt kiểm tra bị từ chối.
 - **Điều chỉnh lịch trình theo tình huống**: `POST /api/v1/trips/adjust-itinerary` tạo phương án cho hoạt động chưa hoàn thành khi người dùng bị trễ, gặp mưa, địa điểm đóng cửa hoặc sự cố. API chỉ dùng hoạt động đầu vào, kiểm tra đầy đủ mã hoạt động và trả preview; ứng dụng chỉ lưu sau khi người dùng xác nhận.
 - **Trợ lý ảo thông minh (AI Chatbot)**: API [chat_with_ai](file:///D:/DACN2/triphero_api/main.py#L237-L260) hỗ trợ giải đáp mọi thắc mắc du lịch của người dùng, ghi nhớ lịch sử hội thoại và ngữ cảnh chuyến đi hiện tại.
 - **Tạo danh sách hành lý (Packing List Generator)**: API [get_packing_list](file:///D:/DACN2/triphero_api/routers/ai_router.py#L7-L20) gợi ý đồ dùng cần chuẩn bị dựa theo thời tiết và sự kiện tại điểm đến.
@@ -60,7 +60,7 @@ graph TD
     
     User -->|4. Requests /api/v1/trips/generate| FastAPI
     FastAPI -->|5. Get recommended or trending places| DB[(Cloud Firestore)]
-    FastAPI -->|6. Call weather & events APIs| Context[Weather & Events Mock API]
+    FastAPI -->|6. Fetch forecast and verified events| Context[Open-Meteo + Firestore]
     FastAPI -->|7. Combine data into Prompt| Groq[Groq AI Llama-3]
     Groq -->|8. Structured JSON Itinerary| FastAPI
     FastAPI -->|9. Enrich with cover images| Unsplash[Unsplash API]
@@ -186,6 +186,21 @@ AI không tự tạo tên khách sạn, giá hoặc tình trạng còn phòng. �
 | `isActive` | boolean | Tắt listing bằng `false` |
 
 Chatbot trả về kết quả địa điểm từ `destinations`; nếu không tìm thấy kết quả trong catalog và đã cấu hình `GOOGLE_PLACES_API_KEY`, backend tìm kiếm Google Places. Khi hỏi chỗ nghỉ, ứng dụng hiển thị listing từ catalog/Google Places nếu có và tạo liên kết tìm kiếm theo điểm đến, ngày, số khách tới Booking.com, Agoda (qua Google Search) và Google Hotels. Khi tạo lịch trình, phần chỗ nghỉ dùng cùng catalog/Google Places nếu có và luôn bổ sung các liên kết tìm kiếm nhà cung cấp để người dùng có thể xem lựa chọn ngay cả khi danh mục rỗng. Đây là cách dùng được ngay, không cần quyền API đối tác; TripHero không lấy hoặc cam kết giá/tình trạng phòng trong app. Người dùng xem giá mới nhất và xác nhận đặt phòng trực tiếp trên website nhà cung cấp. Google Places chỉ cung cấp thông tin cơ sở/đánh giá/mức giá chung, không có giá phòng theo ngày hoặc tồn phòng.
+
+### Dữ liệu thời tiết và sự kiện cho AI
+Backend lấy dự báo ngày từ [Open-Meteo Forecast API](https://open-meteo.com/en/docs) và Geocoding API; không cần API key. Dự báo tối đa 16 ngày, nên chuyến đi xa hơn có thể chỉ nhận được một phần dữ liệu hoặc không có dự báo. Khi không tìm được vị trí, API lỗi hoặc ngày đi ngoài khoảng dự báo, AI được báo rõ là thiếu dữ liệu và không được tự suy đoán thời tiết. Dữ liệu dự báo có thể thay đổi; nguồn Open-Meteo được đưa vào ngữ cảnh AI.
+
+Sự kiện lấy từ tài liệu do quản trị viên/nguồn dữ liệu đáng tin cậy quản lý trong collection `events`. Backend chỉ đưa vào ngữ cảnh sự kiện đang bật, trùng điểm đến và khoảng ngày chuyến đi, có nguồn HTTPS và được xác minh trong vòng 30 ngày. Không có tài liệu đạt điều kiện nghĩa là “chưa có sự kiện được xác minh”, không phải xác nhận rằng không có sự kiện. TripHero hiện không tự đồng bộ sự kiện từ nhà cung cấp bên ngoài.
+
+| Field | Kiểu | Ý nghĩa |
+|---|---|---|
+| `name` | string | Tên sự kiện |
+| `destinationLowerCase` | string | Tên điểm đến viết thường, bỏ dấu (ví dụ `da nang`) |
+| `startDate`, `endDate` | Firestore Timestamp hoặc ISO 8601 string | Khoảng ngày diễn ra; `endDate` có thể bỏ qua cho sự kiện một ngày |
+| `venue`, `description` | string | Địa điểm tổ chức và mô tả đã xác minh |
+| `sourceUrl` | string | URL HTTPS của nguồn xác minh |
+| `verifiedAt` | Firestore Timestamp hoặc ISO 8601 string | Thời điểm kiểm tra nguồn; dữ liệu quá 30 ngày sẽ bị loại |
+| `isActive` | boolean | Chỉ tài liệu có giá trị `true` được dùng |
 
 ### 2. Xác thực Firebase Admin SDK (`serviceAccountKey.json`)
 Hệ thống cần quyền đọc/ghi Firestore:

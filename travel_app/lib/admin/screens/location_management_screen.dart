@@ -456,14 +456,22 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               elevation: 0,
             ),
-            onPressed: () {
-              _adminService.deleteReview(locId, revId);
-              Navigator.pop(context);
-              onSuccess();
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Đã gỡ bỏ đánh giá thành công'),
-                backgroundColor: Color(0xFFEF4444),
-              ));
+            onPressed: () async {
+              try {
+                await _adminService.deleteReview(locId, revId);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                onSuccess();
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Đã gỡ bỏ đánh giá thành công'),
+                  backgroundColor: Color(0xFFEF4444),
+                ));
+              } catch (error) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Không thể gỡ đánh giá: $error')),
+                );
+              }
             },
             child: const Text('Đồng ý xóa'),
           ),

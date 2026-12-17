@@ -1,0 +1,68 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" agent="Codex chapter 2 generator" version="26.0.0">
+  <diagram id="2.2.1_kien_truc_tong_the" name="Trang-1">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2050" pageHeight="1380" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="user" value="Người dùng" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#334155;fontColor=#0F172A;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="55" y="280" width="150" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="admin" value="Quản trị viên" style="html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#334155;fontColor=#0F172A;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="55" y="880" width="150" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="mobile" value="ỨNG DỤNG FLUTTER&lt;br&gt;Android và iOS&lt;br&gt;&lt;br&gt;Giao diện người dùng&lt;br&gt;Riverpod&lt;br&gt;GoRouter&lt;br&gt;Repositories và Dio" style="html=1;whiteSpace=wrap;fillColor=#DBEAFE;strokeColor=#2563EB;fontColor=#0F172A;fontSize=13;fontStyle=1;align=center;verticalAlign=middle;rounded=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="300" y="180" width="400" height="440" as="geometry" />
+        </mxCell>
+        <mxCell id="admin_ui" value="GIAO DIỆN QUẢN TRỊ WEB&lt;br&gt;Flutter Web&lt;br&gt;&lt;br&gt;Dashboard&lt;br&gt;Người dùng và chuyến đi&lt;br&gt;Điểm đến&lt;br&gt;Kiểm duyệt đánh giá, báo cáo" style="html=1;whiteSpace=wrap;fillColor=#E0E7FF;strokeColor=#4F46E5;fontColor=#0F172A;fontSize=13;fontStyle=1;align=center;verticalAlign=middle;rounded=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="300" y="780" width="400" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="api" value="FASTAPI BACKEND&lt;br&gt;REST API và Pydantic&lt;br&gt;&lt;br&gt;AI Trip Planner&lt;br&gt;Điều chỉnh lịch trình&lt;br&gt;Chatbot theo ngữ cảnh&lt;br&gt;Tham gia chuyến đi&lt;br&gt;Packing list&lt;br&gt;Analytics API" style="html=1;whiteSpace=wrap;fillColor=#F3E8FF;strokeColor=#7C3AED;fontColor=#0F172A;fontSize=13;fontStyle=1;align=center;verticalAlign=middle;rounded=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="850" y="360" width="430" height="520" as="geometry" />
+        </mxCell>
+        <mxCell id="firebase" value="FIREBASE CLOUD&lt;br&gt;&lt;br&gt;Authentication&lt;br&gt;Cloud Firestore&lt;br&gt;Firebase Storage&lt;br&gt;Security Rules&lt;br&gt;Thông báo theo người dùng" style="html=1;whiteSpace=wrap;fillColor=#FEF3C7;strokeColor=#D97706;fontColor=#0F172A;fontSize=13;fontStyle=1;align=center;verticalAlign=middle;rounded=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="160" width="470" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="ai_ml" value="KHỐI AI VÀ HỌC MÁY&lt;br&gt;&lt;br&gt;Groq Llama 3.3&lt;br&gt;RAG và Prompt Engineering&lt;br&gt;Two-Tower Recommender&lt;br&gt;Cold Start và Trending&lt;br&gt;K-Means, PCA&lt;br&gt;Retrain Pipeline" style="html=1;whiteSpace=wrap;fillColor=#DCFCE7;strokeColor=#16A34A;fontColor=#0F172A;fontSize=13;fontStyle=1;align=center;verticalAlign=middle;rounded=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="565" width="470" height="410" as="geometry" />
+        </mxCell>
+        <mxCell id="external" value="DỊCH VỤ BÊN THỨ BA&lt;br&gt;OpenStreetMap&lt;br&gt;Open-Meteo&lt;br&gt;Unsplash&lt;br&gt;Google Places và liên kết đặt chỗ" style="html=1;whiteSpace=wrap;fillColor=#FCE7F3;strokeColor=#DB2777;fontColor=#0F172A;fontSize=13;fontStyle=1;align=center;verticalAlign=middle;rounded=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="1050" width="470" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="Tương tác" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="user" target="mobile">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="Quản trị" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="admin" target="admin_ui">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="HTTPS và JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="mobile" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="API quản trị" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="admin_ui" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="Auth và dữ liệu" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="mobile" target="firebase">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="Dữ liệu quản trị" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="admin_ui" target="firebase">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="Admin SDK" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="api" target="firebase">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="Suy luận" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="api" target="ai_ml">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="Tra cứu" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="api" target="external">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="Bản đồ và liên kết" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="mobile" target="external">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="Dữ liệu huấn luyện" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;" edge="1" parent="1" source="ai_ml" target="firebase">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

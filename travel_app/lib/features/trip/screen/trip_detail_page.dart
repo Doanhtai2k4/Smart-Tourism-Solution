@@ -94,7 +94,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
   }
 
   void _checkAndShowLanguageDialog(TravelDbModel trip) async {
-    if (_languageDialogShown) return;
+    if (_languageDialogShown ||
+        trip.isVisited ||
+        trip.status == TripStatus.visited) {
+      return;
+    }
 
     final locale = await ref.read(languageProvider.future);
     final currentLang = locale.languageCode;
@@ -127,6 +131,8 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     TravelDbModel trip,
     Map<String, dynamic> activityProgress,
   ) {
+    final isCompleted = trip.isVisited || trip.status == TripStatus.visited;
+
     return Scaffold(
       backgroundColor: context.colors.surface,
       body: Stack(
@@ -134,7 +140,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           CustomScrollView(
             physics: const BouncingScrollPhysics(),
             slivers: [
-              _buildSliverAppBar(context, trip),
+              _buildSliverAppBar(context, trip, isCompleted),
 
               SliverToBoxAdapter(
                 child: Padding(
@@ -143,17 +149,25 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 ),
               ),
 
-              SliverToBoxAdapter(child: _buildMembersSection(context, trip)),
-
-              SliverToBoxAdapter(child: _buildPackingListCard(context, trip)),
-
               SliverToBoxAdapter(
-                child: _buildExpenseTrackerCard(context, trip),
+                child: _buildMembersSection(context, trip, isCompleted),
               ),
 
-              SliverToBoxAdapter(child: _buildVaultCard(context, trip)),
+              SliverToBoxAdapter(
+                child: _buildPackingListCard(context, trip, isCompleted),
+              ),
 
-              SliverToBoxAdapter(child: _buildEmergencyCard(context, trip)),
+              SliverToBoxAdapter(
+                child: _buildExpenseTrackerCard(context, trip, isCompleted),
+              ),
+
+              SliverToBoxAdapter(
+                child: _buildVaultCard(context, trip, isCompleted),
+              ),
+
+              SliverToBoxAdapter(
+                child: _buildEmergencyCard(context, trip, isCompleted),
+              ),
 
               SliverToBoxAdapter(
                 child: Padding(
@@ -174,6 +188,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   trip,
                   activityProgress,
                   ref,
+                  isCompleted,
                 ),
               ),
 
@@ -234,39 +249,42 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                       ),
                       const SizedBox(height: 48),
 
-                      MarkVisitedButton(
-                        isVisited:
-                            trip.isVisited || trip.status == TripStatus.visited,
-                        onPressed: () async {
-                          final confirmed = await AppDialog.confirm(
-                            context,
-                            title: "Hoàn thành chuyến đi",
-                            message:
-                                "Bạn đã hoàn thành chuyến đi này và muốn lưu vào lịch sử?",
-                            confirmText: "Đồng ý",
-                            cancelText: "Bỏ qua",
-                          );
-
-                          if (confirmed != true) return;
-
-                          try {
-                            await ref
-                                .read(tripStatusProvider.notifier)
-                                .markAsVisited(widget.travelId);
-
-                            if (!context.mounted) return;
-                            context.showSuccessSnack(
-                              "Đã thêm vào lịch sử chuyến đi!",
+                      if (!isCompleted)
+                        MarkVisitedButton(
+                          isVisited: false,
+                          onPressed: () async {
+                            final confirmed = await AppDialog.confirm(
+                              context,
+                              title: "Hoàn thành chuyến đi",
+                              message:
+                                  "Bạn đã hoàn thành chuyến đi này và muốn lưu vào lịch sử?",
+                              confirmText: "Đồng ý",
+                              cancelText: "Bỏ qua",
                             );
-                            context.pop(); // Quay lại màn hình trước
-                          } catch (_) {
-                            if (!context.mounted) return;
-                            context.showErrorSnack(
-                              context.l10n.somethingWentWrong,
-                            );
-                          }
-                        },
-                      ),
+
+                            if (confirmed != true) return;
+
+                            try {
+                              await ref
+                                  .read(tripStatusProvider.notifier)
+                                  .markAsVisited(widget.travelId);
+
+                              if (!context.mounted) return;
+                              context.showSuccessSnack(
+                                "Đã thêm vào lịch sử chuyến đi!",
+                              );
+                              context.goNamed(
+                                RouteNames.history,
+                                extra: widget.travelId,
+                              );
+                            } catch (_) {
+                              if (!context.mounted) return;
+                              context.showErrorSnack(
+                                context.l10n.somethingWentWrong,
+                              );
+                            }
+                          },
+                        ),
                       const SizedBox(height: 100),
                     ],
                   ),
@@ -312,7 +330,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildSliverAppBar(BuildContext context, TravelDbModel trip) {
+  Widget _buildSliverAppBar(
+    BuildContext context,
+    TravelDbModel trip,
+    bool isCompleted,
+  ) {
     final cs = context.colors;
 
     return SliverAppBar(
@@ -335,34 +357,35 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
         onPressed: () => context.pop(),
       ),
       actions: [
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.black26,
-              shape: BoxShape.circle,
+        if (!isCompleted)
+          IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.black26,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                trip.isFavorite ? Icons.favorite : Icons.favorite_border,
+                size: 20,
+                color: trip.isFavorite ? Colors.redAccent : Colors.white,
+              ),
             ),
-            child: Icon(
-              trip.isFavorite ? Icons.favorite : Icons.favorite_border,
-              size: 20,
-              color: trip.isFavorite ? Colors.redAccent : Colors.white,
-            ),
+            onPressed: () async {
+              final newStatus = !trip.isFavorite;
+              await ref
+                  .read(tripStatusProvider.notifier)
+                  .toggleFavorite(trip.travelId, newStatus);
+              ref.invalidate(tripByIdProvider(trip.travelId));
+              if (context.mounted) {
+                context.showSuccessSnack(
+                  newStatus
+                      ? context.l10n.added_to_favorites
+                      : context.l10n.removed_from_favorites,
+                );
+              }
+            },
           ),
-          onPressed: () async {
-            final newStatus = !trip.isFavorite;
-            await ref
-                .read(tripStatusProvider.notifier)
-                .toggleFavorite(trip.travelId, newStatus);
-            ref.invalidate(tripByIdProvider(trip.travelId));
-            if (context.mounted) {
-              context.showSuccessSnack(
-                newStatus
-                    ? context.l10n.added_to_favorites
-                    : context.l10n.removed_from_favorites,
-              );
-            }
-          },
-        ),
         if (trip.userId != ref.watch(userInfoProvider)?.uid)
           IconButton(
             tooltip: context.l10n.report,
@@ -387,22 +410,23 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
             ),
           ),
         if (trip.userId == ref.watch(userInfoProvider)?.uid) ...[
-          IconButton(
-            icon: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.black26,
-                shape: BoxShape.circle,
+          if (!isCompleted)
+            IconButton(
+              icon: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black26,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.edit_outlined,
+                  size: 20,
+                  color: Colors.white,
+                ),
               ),
-              child: const Icon(
-                Icons.edit_outlined,
-                size: 20,
-                color: Colors.white,
-              ),
+              onPressed: () =>
+                  context.pushNamed(RouteNames.planTrip, extra: trip),
             ),
-            onPressed: () =>
-                context.pushNamed(RouteNames.planTrip, extra: trip),
-          ),
           IconButton(
             icon: Container(
               padding: const EdgeInsets.all(8),
@@ -418,7 +442,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
             ),
             onPressed: () => _showDeleteDialog(context, ref, trip),
           ),
-        ] else
+        ] else if (!isCompleted)
           IconButton(
             icon: Container(
               padding: const EdgeInsets.all(8),
@@ -430,17 +454,18 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
             ),
             onPressed: () => _showLeaveDialog(context, ref, trip),
           ),
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.black26,
-              shape: BoxShape.circle,
+        if (!isCompleted)
+          IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.black26,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.share, size: 20, color: Colors.white),
             ),
-            child: const Icon(Icons.share, size: 20, color: Colors.white),
+            onPressed: () => _showShareCodeDialog(context, trip),
           ),
-          onPressed: () => _showShareCodeDialog(context, trip),
-        ),
         const SizedBox(width: 8),
       ],
       flexibleSpace: FlexibleSpaceBar(
@@ -533,6 +558,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     TravelDbModel trip,
     Map<String, dynamic> activityProgress,
     WidgetRef ref,
+    bool isReadOnly,
   ) {
     // Mặc định chỉ mở (expand) ngày đầu tiên
     final initiallyExpanded = index == 0;
@@ -601,34 +627,38 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 padding: const EdgeInsets.only(left: 20, right: 20, bottom: 16),
                 child: Column(
                   children: [
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _adjustingDayIndex == null
-                            ? () => _requestItineraryAdjustment(
-                                context,
-                                trip,
-                                dayPlan,
-                                index,
-                                activityProgress,
-                              )
-                            : null,
-                        icon: _adjustingDayIndex == index
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                    if (!isReadOnly)
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _adjustingDayIndex == null
+                              ? () => _requestItineraryAdjustment(
+                                  context,
+                                  trip,
+                                  dayPlan,
+                                  index,
+                                  activityProgress,
+                                )
+                              : null,
+                          icon: _adjustingDayIndex == index
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.auto_awesome_outlined,
+                                  size: 18,
                                 ),
-                              )
-                            : const Icon(Icons.auto_awesome_outlined, size: 18),
-                        label: Text(
-                          _adjustingDayIndex == index
-                              ? 'Đang điều chỉnh...'
-                              : 'Điều chỉnh lịch với AI',
+                          label: Text(
+                            _adjustingDayIndex == index
+                                ? 'Đang điều chỉnh...'
+                                : 'Điều chỉnh lịch với AI',
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 8),
                     ...List.generate(dayPlan.activities.length, (actIndex) {
                       final activity = dayPlan.activities[actIndex];
@@ -641,13 +671,15 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                         isLast,
                         trip.destination,
                         status is String ? status : null,
-                        onProgressChanged: (newStatus) => _saveActivityProgress(
-                          context,
-                          ref,
-                          index,
-                          actIndex,
-                          newStatus,
-                        ),
+                        onProgressChanged: isReadOnly
+                            ? null
+                            : (newStatus) => _saveActivityProgress(
+                                context,
+                                ref,
+                                index,
+                                actIndex,
+                                newStatus,
+                              ),
                       );
                     }),
                   ],
@@ -946,7 +978,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     bool isLast,
     String destination,
     String? progressStatus, {
-    required ValueChanged<String?> onProgressChanged,
+    required ValueChanged<String?>? onProgressChanged,
   }) {
     return IntrinsicHeight(
       child: Row(
@@ -1152,7 +1184,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     }
   }
 
-  Widget _buildPackingListCard(BuildContext context, TravelDbModel trip) {
+  Widget _buildPackingListCard(
+    BuildContext context,
+    TravelDbModel trip,
+    bool isReadOnly,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: InkWell(
@@ -1169,6 +1205,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                 gender: "Unisex",
                 startDate: trip.startDate,
                 endDate: trip.endDate,
+                readOnly: isReadOnly,
               ),
             ),
           );
@@ -1213,7 +1250,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      "Chuẩn bị hành lý AI",
+                      isReadOnly ? "Danh sách hành lý" : "Chuẩn bị hành lý AI",
                       style: GoogleFonts.beVietnamPro(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -1222,7 +1259,9 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      "Gợi ý danh sách đồ dùng thông minh dựa trên chuyến đi của bạn.",
+                      isReadOnly
+                          ? "Xem lại danh sách hành lý đã lưu cho chuyến đi."
+                          : "Gợi ý danh sách đồ dùng thông minh dựa trên chuyến đi của bạn.",
                       style: GoogleFonts.beVietnamPro(
                         fontSize: 13,
                         color: Colors.white.withValues(alpha: 0.9),
@@ -1243,7 +1282,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildMembersSection(BuildContext context, TravelDbModel trip) {
+  Widget _buildMembersSection(
+    BuildContext context,
+    TravelDbModel trip,
+    bool isReadOnly,
+  ) {
     // Hiển thị tối đa 4 thành viên đầu tiên, còn lại hiển thị số lượng +N
     final displayLimit = 4;
     final displayIds = trip.memberIds.take(displayLimit).toList();
@@ -1299,15 +1342,15 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
                     child: _buildCountBadge(context, remainingCount),
                   ),
 
-                // Nút mời thêm thành viên
-                Positioned(
-                  left:
-                      (remainingCount > 0
-                          ? (displayLimit + 1)
-                          : displayIds.length) *
-                      32.0,
-                  child: _buildAddMemberAction(context, trip),
-                ),
+                if (!isReadOnly)
+                  Positioned(
+                    left:
+                        (remainingCount > 0
+                            ? (displayLimit + 1)
+                            : displayIds.length) *
+                        32.0,
+                    child: _buildAddMemberAction(context, trip),
+                  ),
               ],
             ),
           ),
@@ -1316,7 +1359,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildExpenseTrackerCard(BuildContext context, TravelDbModel trip) {
+  Widget _buildExpenseTrackerCard(
+    BuildContext context,
+    TravelDbModel trip,
+    bool isReadOnly,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: InkWell(
@@ -1324,6 +1371,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           context.pushNamed(
             RouteNames.expenses,
             pathParameters: {'travelId': trip.travelId},
+            extra: isReadOnly,
           );
         },
         child: Container(
@@ -1393,7 +1441,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildVaultCard(BuildContext context, TravelDbModel trip) {
+  Widget _buildVaultCard(
+    BuildContext context,
+    TravelDbModel trip,
+    bool isReadOnly,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: InkWell(
@@ -1401,6 +1453,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           context.pushNamed(
             RouteNames.vault,
             pathParameters: {'travelId': trip.travelId},
+            extra: isReadOnly,
           );
         },
         child: Container(
@@ -1470,7 +1523,11 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
     );
   }
 
-  Widget _buildEmergencyCard(BuildContext context, TravelDbModel trip) {
+  Widget _buildEmergencyCard(
+    BuildContext context,
+    TravelDbModel trip,
+    bool isReadOnly,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: InkWell(
@@ -1478,6 +1535,7 @@ class _TripDetailPageState extends ConsumerState<TripDetailPage> {
           context.pushNamed(
             RouteNames.emergency,
             pathParameters: {'travelId': trip.travelId},
+            extra: isReadOnly,
           );
         },
         child: Container(

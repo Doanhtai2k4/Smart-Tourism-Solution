@@ -67,7 +67,7 @@ class TripPlanRequest(BaseModel):
     startDate: datetime
     endDate: datetime
     tripType: str
-    budget: float
+    budget: float = Field(ge=0)
     budgetType: str
     currency: str = "VND"
     interests: List[str] = Field(default_factory=list)
@@ -98,6 +98,8 @@ class TripPlanRequest(BaseModel):
             self.user_id = self.userId
         elif self.user_id and not self.userId:
             self.userId = self.user_id
+        if self.endDate.date() < self.startDate.date():
+            raise ValueError("endDate must be on or after startDate")
         return self
 
     model_config = {"populate_by_name": True}

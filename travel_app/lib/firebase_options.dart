@@ -41,57 +41,55 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: "AIzaSyCTdMS89K1O5Pb6ixcZpshiLuS3wfPHfH8",
-  authDomain: "anhtai-3c883.firebaseapp.com",
-  databaseURL: "https://anhtai-3c883-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "anhtai-3c883",
-  storageBucket: "anhtai-3c883.firebasestorage.app",
-  messagingSenderId: "423897069488",
-  appId: "1:423897069488:web:af2ba09e3802a5abca4875",
-  measurementId: "G-Z4PKZN5DCQ"
+    apiKey: 'AIzaSyCTdMS89K1O5Pb6ixcZpshiLuS3wfPHfH8',
+    appId: '1:423897069488:web:af2ba09e3802a5abca4875',
+    messagingSenderId: '423897069488',
+    projectId: 'anhtai-3c883',
+    authDomain: 'anhtai-3c883.firebaseapp.com',
+    databaseURL: 'https://anhtai-3c883-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'anhtai-3c883.firebasestorage.app',
+    measurementId: 'G-Z4PKZN5DCQ',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDWuzB08Kknhc97TDe79FQBG0Qtc0hxx7s',
+    apiKey: 'AIzaSyAePryN1dRqTtdyFoIEivrqs0-i6qWPm3Y',
     appId: '1:423897069488:android:e8a7a9c467d68206ca4875',
     messagingSenderId: '423897069488',
     projectId: 'anhtai-3c883',
     databaseURL: 'https://anhtai-3c883-default-rtdb.asia-southeast1.firebasedatabase.app',
     storageBucket: 'anhtai-3c883.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyAePryN1dRqTtdyFoIEivrqs0-i6qWPm3Y',
-    appId: '1:774420429772:ios:fe2c8a65ba94077eaefb69',
-    messagingSenderId: '774420429772',
-    projectId: 'plan-ai-z',
-    databaseURL: 'https://plan-ai-z-default-rtdb.firebaseio.com',
-    storageBucket: 'plan-ai-z.firebasestorage.app',
-    androidClientId: '774420429772-h8senn9p332obtacf49j9qm3dmjvuo8f.apps.googleusercontent.com',
-    iosClientId: '774420429772-7lrs6ga2vr55qrgla6ftsuq96q68fdt1.apps.googleusercontent.com',
+    apiKey: 'AIzaSyBFlYPJ5wYHYcCwSEzk9biNYyQlwrxIj5c',
+    appId: '1:423897069488:ios:92c298049a22a9f6ca4875',
+    messagingSenderId: '423897069488',
+    projectId: 'anhtai-3c883',
+    databaseURL: 'https://anhtai-3c883-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'anhtai-3c883.firebasestorage.app',
+    androidClientId: '423897069488-2an95hhqfr49uo06g86nrsqlcgm2c4u5.apps.googleusercontent.com',
+    iosClientId: '423897069488-r78fglqv7i7gf8c3phfv8ou3etldt3ab.apps.googleusercontent.com',
     iosBundleId: 'com.hoadev.travelApp',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyAxs8UTumHYkKp62dXFfCDAbi8sObPJH7o',
-    appId: '1:774420429772:ios:fe2c8a65ba94077eaefb69',
-    messagingSenderId: '774420429772',
-    projectId: 'plan-ai-z',
-    databaseURL: 'https://plan-ai-z-default-rtdb.firebaseio.com',
-    storageBucket: 'plan-ai-z.firebasestorage.app',
-    androidClientId: '774420429772-h8senn9p332obtacf49j9qm3dmjvuo8f.apps.googleusercontent.com',
-    iosClientId: '774420429772-7lrs6ga2vr55qrgla6ftsuq96q68fdt1.apps.googleusercontent.com',
+    apiKey: 'AIzaSyBFlYPJ5wYHYcCwSEzk9biNYyQlwrxIj5c',
+    appId: '1:423897069488:ios:92c298049a22a9f6ca4875',
+    messagingSenderId: '423897069488',
+    projectId: 'anhtai-3c883',
+    databaseURL: 'https://anhtai-3c883-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'anhtai-3c883.firebasestorage.app',
+    androidClientId: '423897069488-2an95hhqfr49uo06g86nrsqlcgm2c4u5.apps.googleusercontent.com',
+    iosClientId: '423897069488-r78fglqv7i7gf8c3phfv8ou3etldt3ab.apps.googleusercontent.com',
     iosBundleId: 'com.hoadev.travelApp',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyDWuzB08Kknhc97TDe79FQBG0Qtc0hxx7s',
-    appId: '1:423897069488:android:e8a7a9c467d68206ca4875',
-    messagingSenderId: '774420429772',
-    projectId: 'plan-ai-z',
-    authDomain: 'plan-ai-z.firebaseapp.com',
-    databaseURL: 'https://plan-ai-z-default-rtdb.firebaseio.com',
-    storageBucket: 'plan-ai-z.firebasestorage.app',
-    measurementId: 'G-C0LJDZMCX6',
+    apiKey: 'AIzaSyCTdMS89K1O5Pb6ixcZpshiLuS3wfPHfH8',
+    appId: '1:423897069488:web:af2ba09e3802a5abca4875',
+    messagingSenderId: '423897069488',
+    projectId: 'anhtai-3c883',
+    authDomain: 'anhtai-3c883.firebaseapp.com',
+    databaseURL: 'https://anhtai-3c883-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'anhtai-3c883.firebasestorage.app',
+    measurementId: 'G-Z4PKZN5DCQ',
   );
 }

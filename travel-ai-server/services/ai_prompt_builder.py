@@ -136,7 +136,23 @@ class AiPromptBuilder:
           "destinationId": null,
           "description": "Thưởng thức món ăn đặc trưng của địa phương để bắt đầu ngày mới đầy năng lượng. Hương vị đậm đà cùng cách chế biến truyền thống sẽ mang đến trải nghiệm ẩm thực khó quên ngay từ buổi sáng đầu tiên.",
           "type": "Indoor",
-          "reasoning": "Thời tiết sáng mát mẻ nhưng bạn muốn dùng bữa trong không gian truyền thống để nạp năng lượng."
+          "reasoning": "Bữa sáng giúp nạp năng lượng trước các hoạt động trong ngày."
+        },
+        {
+          "time": "12:00",
+          "title": "🍽️ Nghỉ trưa và dùng bữa",
+          "destinationId": null,
+          "description": "Dành thời gian nghỉ giữa ngày và lựa chọn món ăn phù hợp với khẩu vị của nhóm. Kiểm tra địa điểm phục vụ và giờ hoạt động trước khi đến.",
+          "type": "Indoor",
+          "reasoning": "Khoảng nghỉ giúp lịch trình thoải mái và có thời gian dùng bữa."
+        },
+        {
+          "time": "16:00",
+          "title": "🚶 Dạo quanh khu vực đã chọn",
+          "destinationId": null,
+          "description": "Khám phá khu vực theo nhịp độ phù hợp và chủ động điều chỉnh hoạt động theo điều kiện thực tế. Xác nhận thông tin địa điểm trước khi khởi hành.",
+          "type": "Outdoor",
+          "reasoning": "Hoạt động linh hoạt, không phụ thuộc vào giờ của một sự kiện cụ thể."
         }
       ]
     },
@@ -147,18 +163,26 @@ class AiPromptBuilder:
         {
           "time": "09:00",
           "title": "🏛️ Tham quan bảo tàng",
-          "destinationId": "museum_id",
+          "destinationId": null,
           "description": "Khám phá những hiện vật lịch sử và văn hóa đặc sắc được lưu giữ qua nhiều thế hệ. Đây là cơ hội tuyệt vời để hiểu sâu hơn về cội nguồn và những câu chuyện thú vị đằng sau các di sản quý giá.",
           "type": "Indoor",
-          "reasoning": "Dự báo có mưa rào nhẹ vào buổi sáng nên ưu tiên các hoạt động trong nhà."
+          "reasoning": "Hoạt động trong nhà giúp lịch trình linh hoạt; hãy xác nhận giờ mở cửa trước khi đi."
+        },
+        {
+          "time": "13:00",
+          "title": "🍜 Dùng bữa với món địa phương",
+          "destinationId": null,
+          "description": "Dành thời gian thưởng thức ẩm thực địa phương và nghỉ ngơi trước hoạt động tiếp theo. Chọn quán phù hợp với khẩu vị và ngân sách đã đặt ra.",
+          "type": "Indoor",
+          "reasoning": "Bữa trưa tạo khoảng nghỉ hợp lý giữa các hoạt động."
         },
         {
           "time": "19:00",
-          "title": "🎆 Tham gia Lễ hội ánh sáng",
-          "destinationId": "event_square",
-          "description": "Hòa mình vào không khí sôi động của Lễ hội ánh sáng với nhiều tiết mục biểu diễn độc đáo và các gian hàng ẩm thực hấp dẫn.",
-          "type": "Event",
-          "reasoning": "Đang có sự kiện đặc biệt diễn ra tại điểm đến vào đúng thời gian bạn lưu trú."
+          "title": "🚶 Khám phá khu vực trung tâm",
+          "destinationId": null,
+          "description": "Tản bộ và tự chọn các hoạt động phù hợp với sở thích, thời gian và điều kiện thực tế tại điểm đến.",
+          "type": "Outdoor",
+          "reasoning": "Đây là hoạt động linh hoạt, không phụ thuộc vào một sự kiện cụ thể."
         }
       ]
     }
@@ -178,7 +202,7 @@ class AiPromptBuilder:
     "🕑 Đặt vé cáp treo Bà Nà Hills trước ít nhất 1 ngày vào mùa cao điểm",
     "🌊 Tránh tắm biển khi có cờ đỏ — tuân thủ tuyệt đối"
   ],
-  "budget": "5.000.000 VND - 8.000.000 VND cho 2 người trong 3 ngày"
+  "budget": "5,000,000 VND"
 }"""
 
         prompt = f"""Bạn là một CHUYÊN GIA DU LỊCH ĐỊA PHƯƠNG chuyên nghiệp và am hiểu sâu sắc về văn hóa, ẩm thực, địa lý Việt Nam.
@@ -218,13 +242,15 @@ YÊU CẦU CHẤT LƯỢNG NỘI DUNG — BẮT BUỘC
 ════════════════════════════════════════════════════════
 - "overview": Tối thiểu 4-5 câu, miêu tả sinh động cảnh quan, cảm xúc và điểm nổi bật của chuyến đi.
 - "description" trong mỗi activity: Tối thiểu 3-4 câu, đề cập lịch sử, kiến trúc, văn hóa, hoặc trải nghiệm đặc biệt.
+- "budget" phải giữ nguyên đúng số tiền, loại ngân sách (toàn chuyến/mỗi ngày) và đơn vị tiền người dùng cung cấp; không tự tăng hoặc ước tính thành khoảng giá.
 ════════════════════════════════════════════════════════
 QUY TẮC LỊCH TRÌNH (DAILY PLAN) — QUAN TRỌNG NHẤT
 ════════════════════════════════════════════════════════
-1. Mảng "dailyPlan" BẮT BUỘC phải chứa ĐÚNG {(request.endDate - request.startDate).days + 1} phần tử (tương ứng từ Ngày 1 đến Ngày {(request.endDate - request.startDate).days + 1}).
+1. Mảng "dailyPlan" BẮT BUỘC phải chứa ĐÚNG {(request.endDate.date() - request.startDate.date()).days + 1} phần tử (tương ứng từ Ngày 1 đến Ngày {(request.endDate.date() - request.startDate.date()).days + 1}).
 2. TUYỆT ĐỐI KHÔNG được tóm tắt, không được bỏ sót bất kỳ ngày nào ở giữa.
-3. Mỗi ngày PHẢI có ít nhất 3-5 hoạt động (Sáng, Trưa, Chiều, Tối).
-4. Nếu chuyến đi dài ngày (ví dụ 9-10 ngày), hãy đảm bảo phân bổ sức lực hợp lý (xen kẽ ngày khám phá mạnh và ngày nghỉ ngơi nhẹ nhàng).
+3. Mỗi ngày PHẢI có 3-5 hoạt động theo thứ tự giờ tăng dần; không xếp hai hoạt động cùng giờ.
+4. Ngày trong từng phần tử phải đúng ngày lịch tương ứng, bắt đầu từ startDate; không tự thay đổi ngày.
+5. Nếu chuyến đi dài ngày (ví dụ 9-10 ngày), hãy đảm bảo phân bổ sức lực hợp lý (xen kẽ ngày khám phá mạnh và ngày nghỉ ngơi nhẹ nhàng).
 
 ════════════════════════════════════════════════════════
 SCHEMA JSON MẪU — BẮT CHƯỚC CHÍNH XÁC CẤU TRÚC NÀY
@@ -239,7 +265,7 @@ THÔNG TIN CHUYẾN ĐI
 - startDate          : {request.startDate.isoformat()}
 - endDate            : {request.endDate.isoformat()}
 - tripType           : {request.tripType}
-- budget             : {request.budget} ({request.budgetType})
+- budget             : {request.budget:,.0f} {request.currency} ({request.budgetType})
 - currency           : {request.currency}
 - interests          : {', '.join(request.interests)}
 - companions         : {request.companions}
@@ -260,23 +286,25 @@ DỮ LIỆU ĐỊA ĐIỂM (RAG CONTEXT — ƯU TIÊN TUYỆT ĐỐI)
 ════════════════════════════════════════════════════════
 NGỮ CẢNH THỜI TIẾT & SỰ KIỆN (CONTEXT-AWARE RAG)
 ════════════════════════════════════════════════════════
-- Thời tiết: {weather_context if weather_context else 'Không có thông tin dự báo.'}
-- Sự kiện: {events_context if events_context else 'Không có sự kiện đặc biệt nào.'}
+- Thời tiết: {weather_context if weather_context else 'Chưa có dữ liệu thời tiết đã xác minh; không suy đoán thời tiết.'}
+- Sự kiện: {events_context if events_context else 'Chưa có sự kiện được xác minh; không suy đoán rằng có hoặc không có sự kiện.'}
 
 CHỖ NGHỈ ĐÃ XÁC MINH TỪ CATALOG ỨNG DỤNG:
 {accommodation_context_json}
 
 NGUYÊN TẮC XỬ LÝ NGỮ CẢNH & DỮ LIỆU:
-1. NẾU dự báo có mưa/nắng gắt → BẮT BUỘC ưu tiên các địa điểm trong nhà (Bảo tàng, Quán cafe, Chùa...) và gán "type": "Indoor".
-2. NẾU thời tiết đẹp → Ưu tiên các hoạt động ngoài trời, dã ngoại, tắm biển... và gán "type": "Outdoor".
-3. NẾU có sự kiện/lễ hội đang diễn ra → Cố gắng chèn sự kiện đó vào lịch trình (phù hợp thời gian) và gán "type": "Event".
-4. NẾU KHÔNG CÓ sự kiện nào được cung cấp trong ngữ cảnh → TUYỆT ĐỐI KHÔNG tự bịa ra các lễ hội/sự kiện ảo.
-5. BẮT BUỘC cung cấp "reasoning" (lý do) cho MỖI hoạt động, giải thích tại sao chọn địa điểm/hoạt động đó dựa trên THỜI TIẾT, SỰ KIỆN hoặc SỞ THÍCH của người dùng.
-6. ƯU TIÊN lấy địa điểm từ database trên để lập lịch, không tự bịa đặt. Gán "destinationId" tương ứng.
-7. "mustVisitPlaceIds" BẮT BUỘC xuất hiện trong itinerary.
-7a. Từng địa điểm trong "user_custom_must_visit" là địa điểm do người dùng tự nhập và PHẢI được đưa vào itinerary, giữ đúng tên đã nhập; không tự thêm mô tả, tọa độ hoặc giờ mở cửa chưa được cung cấp. Đặt "destinationId": null cho địa điểm tự nhập.
-8. Tuân thủ tuyệt đối "specialRequirements" nếu có.
-9. TUYỆT ĐỐI KHÔNG tự tạo tên khách sạn, giá phòng, tình trạng còn phòng hoặc chính sách đặt/hủy. "accommodationSuggestions" chỉ được lấy nguyên thông tin từ DANH SÁCH CHỖ NGHỈ ĐÃ XÁC MINH bên dưới; nếu danh sách rỗng, trả về []. Giá trong danh sách chỉ được ghi là tham khảo và phải giữ nguyên nguồn.
+1. Chỉ điều chỉnh hoạt động theo mưa/nắng khi có dự báo thực tế cho đúng ngày; nếu thiếu dữ liệu, không khẳng định thời tiết và ưu tiên lịch trình linh hoạt.
+2. Chỉ dùng dự báo trong những ngày có dữ liệu; không nội suy hoặc bịa thời tiết cho các ngày còn thiếu.
+3. NẾU dự báo có mưa/nắng gắt → BẮT BUỘC ưu tiên các địa điểm trong nhà (Bảo tàng, Quán cafe, Chùa...) và gán "type": "Indoor".
+4. NẾU thời tiết đẹp → Ưu tiên các hoạt động ngoài trời, dã ngoại, tắm biển... và gán "type": "Outdoor".
+5. NẾU có sự kiện được xác minh và phù hợp thời gian → có thể chèn sự kiện đó vào lịch trình và gán "type": "Event"; không thêm sự kiện ngoài danh sách.
+6. NẾU không có sự kiện được xác minh → TUYỆT ĐỐI KHÔNG tự bịa ra lễ hội/sự kiện, cũng không khẳng định rằng không có sự kiện.
+7. BẮT BUỘC cung cấp "reasoning" (lý do) cho MỖI hoạt động, dựa trên dữ liệu đã xác minh hoặc sở thích người dùng; không trình bày dữ liệu thiếu như sự thật.
+8. ƯU TIÊN lấy địa điểm từ database trên để lập lịch, không tự bịa đặt. Gán "destinationId" tương ứng.
+9. "mustVisitPlaceIds" BẮT BUỘC xuất hiện trong itinerary.
+9a. Từng địa điểm trong "user_custom_must_visit" là địa điểm do người dùng tự nhập và PHẢI được đưa vào itinerary, giữ đúng tên đã nhập; không tự thêm mô tả, tọa độ hoặc giờ mở cửa chưa được cung cấp. Đặt "destinationId": null cho địa điểm tự nhập.
+10. Tuân thủ tuyệt đối "specialRequirements" nếu có.
+11. TUYỆT ĐỐI KHÔNG tự tạo tên khách sạn, giá phòng, tình trạng còn phòng hoặc chính sách đặt/hủy. "accommodationSuggestions" chỉ được lấy nguyên thông tin từ DANH SÁCH CHỖ NGHỈ ĐÃ XÁC MINH bên dưới; nếu danh sách rỗng, trả về []. Giá trong danh sách chỉ được ghi là tham khảo và phải giữ nguyên nguồn.
 
 ════════════════════════════════════════════════════════
 DERIVED FIELDS (BẮT BUỘC TÍNH ĐÚNG)
@@ -358,7 +386,10 @@ NGUYÊN TẮC ĐỘ TIN CẬY:
 - Liên kết nhà cung cấp chỉ mở trang tìm kiếm; không khẳng định TripHero đã kiểm tra giá hoặc phòng còn trống.
 - Giá vé từ danh mục là giá tham khảo; nhắc người dùng xác nhận với đơn vị cung cấp nếu dữ liệu không ghi rõ thời điểm cập nhật.
 - Với kiến thức du lịch phổ thông, trả lời hữu ích nhưng nêu rõ điều gì cần kiểm tra lại theo thời gian thực.
+- Khi dữ liệu tra cứu có weather_forecast, dùng đúng ngày, nhiệt độ, xác suất mưa và phạm vi dữ liệu đó; không nói rằng chưa có dự báo nếu dữ liệu đã được cung cấp.
 - Đưa ra đề xuất cụ thể, ngắn gọn, bằng tiếng Việt; hỏi lại khi thiếu thông tin quan trọng như ngân sách, số khách hoặc ngày lưu trú.
+- Trình bày dễ quét: ưu tiên tiêu đề ngắn, đoạn ngắn và danh sách gạch đầu dòng; chỉ dùng bảng khi so sánh từ hai lựa chọn trở lên, tối đa 4 cột và giữ mỗi ô ngắn gọn.
+- Không tạo HTML, URL hoặc liên kết ảnh. Chỉ đưa liên kết khi URL chính xác đã có trong dữ liệu tra cứu phía trên.
 
 CÂU HỎI:
 {message}"""
@@ -371,6 +402,7 @@ CÂU HỎI:
         prompt = f"""Bạn là một chuyên gia hậu cần du lịch. Hãy lập danh sách hành lý cho chuyến đi {request.days} ngày đến {request.destination}. Giới tính: {request.gender}.
 Ngữ cảnh: {request.weather_context}
 
+CHỈ sử dụng dự báo/sự kiện nếu ngữ cảnh có dữ liệu đã xác minh. Nếu ngữ cảnh báo chưa có dữ liệu, không khẳng định trời mưa/nắng hoặc có sự kiện; chỉ đưa danh sách cơ bản và khuyên người dùng kiểm tra dự báo gần ngày đi.
 QUY TẮC EMOJI: MỖI danh mục BẮT BUỘC bắt đầu bằng MỘT Emoji phù hợp (VD: '👔 Quần áo'). TUYỆT ĐỐI KHÔNG thêm Emoji vào tên các món đồ bên trong (VD: Chỉ ghi 'Giày thể thao' thay vì '👟 Giày thể thao').
 QUY TẮC SUY LUẬN (REASONING): Nếu món đồ được đề xuất ĐẶC BIỆT dựa trên NGỮ CẢNH (thời tiết hoặc sự kiện), bạn BẮT BUỘC cung cấp "reasoning" giải thích ngắn gọn tại sao. Với các món đồ cơ bản (bàn chải, sạc, áo thun...), để reasoning là null.
 QUY TẮC ĐỊNH DẠNG: BẮT BUỘC trả về JSON thuần túy (Raw JSON). TUYỆT ĐỐI KHÔNG dùng markdown block (như ```json). Không giải thích thêm.
@@ -383,7 +415,7 @@ Cấu trúc JSON yêu cầu (Few-shot example):
       "items": [
         {{
           "name": "Áo khoác chống nước",
-          "reasoning": "Dự báo có mưa rào nhẹ vào buổi chiều nên cần áo khoác chống nước."
+          "reasoning": "Vật dụng dự phòng đa dụng; chưa có dự báo thời tiết đã xác minh cho ngày đi."
         }},
         {{
           "name": "Áo thun",

@@ -7,6 +7,7 @@ class ModernChatHeader extends StatelessWidget
   final String subtitle;
   final VoidCallback onBackPressed;
   final TabBar? bottom;
+  final VoidCallback? onClearHistory;
 
   const ModernChatHeader({
     super.key,
@@ -14,6 +15,7 @@ class ModernChatHeader extends StatelessWidget
     this.subtitle = "Trợ lý AI",
     required this.onBackPressed,
     this.bottom,
+    this.onClearHistory,
   });
 
   @override
@@ -24,6 +26,15 @@ class ModernChatHeader extends StatelessWidget
         onPressed: onBackPressed,
         color: Colors.black87,
       ),
+      actions: [
+        if (onClearHistory != null)
+          IconButton(
+            tooltip: 'Xóa lịch sử AI',
+            onPressed: onClearHistory,
+            icon: const Icon(Icons.delete_sweep_outlined),
+            color: Colors.black87,
+          ),
+      ],
       title: Row(
         children: [
           Container(
@@ -84,4 +95,3 @@ class ModernChatHeader extends StatelessWidget
   @override
   Size get preferredSize => Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
 }
-

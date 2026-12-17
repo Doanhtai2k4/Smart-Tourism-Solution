@@ -2,11 +2,12 @@ import os
 import json
 import asyncio
 import httpx
-from datetime import datetime, timezone
+import math
 import re
 import unicodedata
 import logging
 import tensorflow as tf
+from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from groq import AsyncGroq
 from firebase_admin import firestore
@@ -14,6 +15,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from dotenv import load_dotenv
 import random
 import string
+from urllib.parse import urlparse
 
 from models.schemas import (
     ChatRequest,
@@ -473,21 +475,318 @@ class AiService:
     Nếu < ngưỡng này → kích hoạt Cold Start fallback (dùng Trending).
     """
 
-    async def fetch_weather_context(self, destination: str, start_date: datetime, end_date: datetime) -> str:
-        """
-        [PLACEHOLDER] Hàm giả lập lấy dự báo thời tiết.
-        Sau này có thể kết nối với OpenWeatherMap API.
-        """
-        # Giả lập thời tiết ngẫu nhiên hoặc cứng
-        return f"Dự báo thời tiết tại {destination} từ {start_date.strftime('%d/%m')} đến {end_date.strftime('%d/%m')}: Ban ngày trời nắng đẹp, nhiệt độ 28-32 độ C. Buổi chiều tối có thể có mưa rào nhẹ. Khuyên dùng trang phục thoáng mát và mang theo ô."
+    @staticmethod
+    def _weather_description(code: Any) -> str:
+        try:
+            weather_code = int(code)
+        except (TypeError, ValueError):
+            return "chưa xác định"
 
-    async def fetch_events_context(self, destination: str, start_date: datetime, end_date: datetime) -> str:
-        """
-        [PLACEHOLDER] Hàm giả lập lấy sự kiện/lễ hội đang diễn ra.
-        Sau này có thể kết nối với Ticketmaster hoặc Eventbrite API.
-        """
-        # Giả lập sự kiện
-        return f"Sự kiện nổi bật tại {destination}: Lễ hội ẩm thực đường phố đang diễn ra tại trung tâm thành phố vào các buổi tối cuối tuần. Tuần lễ nghệ thuật đương đại mở cửa miễn phí từ 9h-17h hàng ngày."
+        descriptions = {
+            0: "trời quang",
+            1: "chủ yếu trời quang",
+            2: "có mây rải rác",
+            3: "nhiều mây",
+            45: "sương mù",
+            48: "sương mù đóng băng",
+            51: "mưa phùn nhẹ",
+            53: "mưa phùn vừa",
+            55: "mưa phùn dày",
+            56: "mưa phùn đóng băng nhẹ",
+            57: "mưa phùn đóng băng dày",
+            61: "mưa nhẹ",
+            63: "mưa vừa",
+            65: "mưa lớn",
+            66: "mưa đóng băng nhẹ",
+            67: "mưa đóng băng lớn",
+            71: "tuyết nhẹ",
+            73: "tuyết vừa",
+            75: "tuyết dày",
+            77: "mưa tuyết",
+            80: "mưa rào nhẹ",
+            81: "mưa rào vừa",
+            82: "mưa rào mạnh",
+            85: "mưa tuyết nhẹ",
+            86: "mưa tuyết dày",
+            95: "dông",
+            96: "dông có mưa đá nhẹ",
+            99: "dông có mưa đá mạnh",
+        }
+        return descriptions.get(weather_code, "chưa xác định")
+
+    async def fetch_weather_context(
+        self,
+        destination: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> str:
+        """Fetch a real Open-Meteo forecast; never substitute invented conditions."""
+        unavailable = (
+            f"Chưa có dự báo thời tiết khả dụng cho {destination} "
+            f"trong khoảng {start_date:%d/%m}–{end_date:%d/%m}. "
+            "Không suy đoán thời tiết; dự báo Open-Meteo chỉ khả dụng tối đa 16 ngày."
+        )
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                normalized_destination = self._normalize_search_text(
+                    destination
+                ).strip()
+                search_names = [destination]
+                if normalized_destination.casefold() != destination.casefold():
+                    search_names.append(normalized_destination)
+
+                location = None
+                for index, search_name in enumerate(search_names):
+                    geocoding_response = await client.get(
+                        "https://geocoding-api.open-meteo.com/v1/search",
+                        params={
+                            "name": search_name,
+                            "count": 5,
+                            "language": "vi" if index == 0 else "en",
+                            "format": "json",
+                        },
+                    )
+                    geocoding_response.raise_for_status()
+                    locations = geocoding_response.json().get("results") or []
+                    if locations:
+                        location = next(
+                            (
+                                candidate for candidate in locations
+                                if str(candidate.get("country_code") or "").upper() == "VN"
+                                or str(candidate.get("country") or "").casefold()
+                                in {"vietnam", "việt nam"}
+                            ),
+                            locations[0],
+                        )
+                        break
+
+                if location is None:
+                    logger.info("Open-Meteo could not locate destination '%s'.", destination)
+                    return unavailable
+
+                forecast_response = await client.get(
+                    "https://api.open-meteo.com/v1/forecast",
+                    params={
+                        "latitude": location["latitude"],
+                        "longitude": location["longitude"],
+                        "daily": (
+                            "weather_code,temperature_2m_max,temperature_2m_min,"
+                            "precipitation_probability_max,precipitation_sum"
+                        ),
+                        "forecast_days": 16,
+                        "timezone": "auto",
+                    },
+                )
+                forecast_response.raise_for_status()
+                daily = forecast_response.json().get("daily") or {}
+
+            requested_start = start_date.date()
+            requested_end = end_date.date()
+            daily_dates = daily.get("time") or []
+            lines = []
+            for index, date_text in enumerate(daily_dates):
+                forecast_date = datetime.strptime(date_text, "%Y-%m-%d").date()
+                if not requested_start <= forecast_date <= requested_end:
+                    continue
+
+                weather_codes = daily.get("weather_code") or daily.get("weathercode") or []
+                high_temps = daily.get("temperature_2m_max") or []
+                low_temps = daily.get("temperature_2m_min") or []
+                rain_probabilities = daily.get("precipitation_probability_max") or []
+                rain_amounts = daily.get("precipitation_sum") or []
+                if index >= len(weather_codes) or index >= len(high_temps) or index >= len(low_temps):
+                    continue
+
+                line = (
+                    f"{forecast_date:%d/%m}: {self._weather_description(weather_codes[index])}, "
+                    f"nhiệt độ {low_temps[index]:.0f}–{high_temps[index]:.0f}°C"
+                )
+                if index < len(rain_probabilities) and rain_probabilities[index] is not None:
+                    line += f", xác suất mưa cao nhất {rain_probabilities[index]}%"
+                if index < len(rain_amounts) and rain_amounts[index] is not None:
+                    line += f", lượng mưa {rain_amounts[index]:.1f} mm"
+                lines.append(line)
+
+            if not lines:
+                logger.info(
+                    "Open-Meteo has no forecast dates in requested trip range at '%s'.",
+                    destination,
+                )
+                return unavailable
+
+            location_name = ", ".join(
+                str(value)
+                for value in (location.get("name"), location.get("admin1"), location.get("country"))
+                if value
+            )
+            requested_days = (requested_end - requested_start).days + 1
+            coverage = (
+                f"có dữ liệu {len(lines)}/{requested_days} ngày"
+                if len(lines) < requested_days
+                else f"có dữ liệu đủ {requested_days} ngày"
+            )
+            return (
+                f"Dự báo Open-Meteo tại {location_name or destination} ({coverage}): "
+                + "; ".join(lines)
+                + ". Dự báo có thể thay đổi; chỉ áp dụng cho những ngày có dữ liệu. "
+                "Nguồn: Open-Meteo (open-meteo.com)."
+            )
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+            logger.warning(
+                "Could not fetch Open-Meteo forecast for '%s': %s",
+                destination,
+                error,
+            )
+            return unavailable
+
+    @staticmethod
+    def _parse_context_date(value: Any):
+        if isinstance(value, datetime):
+            return value.date()
+        if hasattr(value, "to_datetime"):
+            return value.to_datetime().date()
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+            except ValueError:
+                return None
+        return None
+
+    @staticmethod
+    def _extract_explicit_weather_date(message: str) -> Optional[datetime]:
+        match = re.search(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", message)
+        if not match:
+            return None
+        day, month, year = (int(value) for value in match.groups())
+        try:
+            return datetime(year, month, day)
+        except ValueError:
+            return None
+
+    def _load_verified_events(
+        self,
+        destination: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> List[Dict[str, Any]]:
+        """Load only active, recently verified event records with a source URL."""
+        if not self._db:
+            return []
+
+        normalized_destination = self._normalize_search_text(destination).strip()
+        documents = (
+            self._db.collection("events")
+            .where("destinationLowerCase", "==", normalized_destination)
+            .limit(100)
+            .stream()
+        )
+        now = datetime.now(timezone.utc)
+        trip_start = start_date.date()
+        trip_end = end_date.date()
+        verified_events = []
+
+        for document in documents:
+            data = document.to_dict() or {}
+            if data.get("isActive") is not True:
+                continue
+
+            verified_at = self._parse_datetime(data.get("verifiedAt"))
+            if verified_at is None:
+                continue
+            if verified_at.tzinfo is None:
+                verified_at = verified_at.replace(tzinfo=timezone.utc)
+            if verified_at > now or (now - verified_at).days > 30:
+                continue
+
+            source_url = str(data.get("sourceUrl") or "").strip()
+            parsed_source = urlparse(source_url)
+            if parsed_source.scheme != "https" or not parsed_source.netloc:
+                continue
+
+            event_start = self._parse_context_date(data.get("startDate"))
+            event_end = self._parse_context_date(data.get("endDate")) or event_start
+            if (
+                event_start is None
+                or event_end is None
+                or event_end < trip_start
+                or event_start > trip_end
+            ):
+                continue
+
+            verified_events.append({
+                "name": str(data.get("name") or "").strip(),
+                "venue": str(data.get("venue") or "").strip(),
+                "description": str(data.get("description") or "").strip(),
+                "startDate": event_start,
+                "endDate": event_end,
+                "sourceUrl": source_url,
+            })
+
+        verified_events = [event for event in verified_events if event["name"]]
+        verified_events.sort(key=lambda event: event["startDate"])
+        return verified_events[:10]
+
+    async def fetch_events_context(
+        self,
+        destination: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> str:
+        """Load curated Firestore events and omit stale or unverifiable listings."""
+        events = await self._get_verified_events(destination, start_date, end_date)
+        return self._format_verified_events_context(
+            events,
+            destination,
+            start_date,
+            end_date,
+        )
+
+    async def _get_verified_events(
+        self,
+        destination: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> List[Dict[str, Any]]:
+        return await asyncio.to_thread(
+            self._load_verified_events,
+            destination,
+            start_date,
+            end_date,
+        )
+
+    def _format_verified_events_context(
+        self,
+        events: List[Dict[str, Any]],
+        destination: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> str:
+        if not events:
+            return (
+                f"Chưa có sự kiện được xác minh tại {destination} "
+                f"trong khoảng {start_date:%d/%m}–{end_date:%d/%m}. "
+                "Đây không phải xác nhận rằng không có sự kiện; không tự tạo hoặc khẳng định sự kiện."
+            )
+
+        event_lines = []
+        for event in events:
+            date_label = (
+                f"{event['startDate']:%d/%m}"
+                if event["startDate"] == event["endDate"]
+                else f"{event['startDate']:%d/%m}–{event['endDate']:%d/%m}"
+            )
+            details = [f"{event['name']} ({date_label})"]
+            if event["venue"]:
+                details.append(f"địa điểm: {event['venue']}")
+            if event["description"]:
+                details.append(event["description"][:500])
+            details.append(f"nguồn xác minh: {event['sourceUrl']}")
+            event_lines.append(" — ".join(details))
+
+        return (
+            "Sự kiện đã xác minh (chỉ sử dụng các thông tin dưới đây): "
+            + "; ".join(event_lines)
+        )
 
     @staticmethod
     def _normalize_place_name(value: Any) -> str:
@@ -505,6 +804,10 @@ class AiService:
     ) -> None:
         """Link AI activities to specific Firestore POIs (not the city itself)."""
         dest_norm = self._normalize_place_name(destination)
+        daily_plan = trip_data.get("dailyPlan")
+        if not isinstance(daily_plan, list):
+            return
+
         catalog = []
         for place in raw_places:
             place_id = place.get("id")
@@ -525,8 +828,15 @@ class AiService:
         if not catalog:
             return
 
-        for day in trip_data.get("dailyPlan", []):
-            for activity in day.get("activities", []):
+        for day in daily_plan:
+            if not isinstance(day, dict):
+                continue
+            activities = day.get("activities")
+            if not isinstance(activities, list):
+                continue
+            for activity in activities:
+                if not isinstance(activity, dict):
+                    continue
                 searchable_text = self._normalize_place_name(
                     f"{activity.get('title', '')} {activity.get('description', '')}"
                 )
@@ -547,11 +857,200 @@ class AiService:
 
         linked_count = sum(
             1
-            for day in trip_data.get("dailyPlan", [])
-            for activity in day.get("activities", [])
-            if activity.get("destinationId")
+            for day in daily_plan
+            if isinstance(day, dict)
+            for activity in (
+                day.get("activities")
+                if isinstance(day.get("activities"), list)
+                else []
+            )
+            if isinstance(activity, dict) and activity.get("destinationId")
         )
         logger.info(f"🔗 Đã liên kết {linked_count} activity với destination Firestore.")
+
+    def _validate_generated_trip(
+        self,
+        trip_data: Any,
+        request: TripPlanRequest,
+        raw_places: List[Dict[str, Any]],
+        verified_events: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Reject malformed or unverifiable itinerary data before it can be saved."""
+        def invalid(reason: str) -> None:
+            logger.warning("Generated itinerary failed validation: %s", reason)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Lịch trình AI không đạt kiểm tra dữ liệu: {reason}",
+            )
+
+        if not isinstance(trip_data, dict):
+            invalid("phản hồi không phải JSON object")
+
+        expected_days = (request.endDate.date() - request.startDate.date()).days + 1
+        if expected_days < 1:
+            invalid("khoảng ngày chuyến đi không hợp lệ")
+
+        daily_plan = trip_data.get("dailyPlan")
+        if not isinstance(daily_plan, list) or len(daily_plan) != expected_days:
+            invalid(f"cần có đúng {expected_days} ngày trong lịch trình")
+
+        total_days = trip_data.get("totalDays")
+        if type(total_days) is not int or total_days != expected_days:
+            invalid(f"totalDays phải bằng {expected_days}")
+
+        for field, minimum, maximum in (
+            ("currentLat", -90, 90),
+            ("destinationLat", -90, 90),
+            ("currentLng", -180, 180),
+            ("destinationLng", -180, 180),
+        ):
+            coordinate = trip_data.get(field)
+            if (
+                isinstance(coordinate, bool)
+                or not isinstance(coordinate, (int, float))
+                or not math.isfinite(coordinate)
+                or not minimum <= coordinate <= maximum
+            ):
+                invalid(f"tọa độ {field} không hợp lệ")
+
+        catalog_by_id = {
+            str(place["id"]): place
+            for place in raw_places
+            if place.get("id") is not None
+        }
+        required_ids = {
+            str(place_id)
+            for place_id in (request.mustVisitPlaceIds or [])
+        }
+        found_required_ids = set()
+        custom_names = [
+            self._normalize_search_text(name).strip()
+            for name in request.customMustVisitPlaces
+            if name.strip()
+        ]
+        found_custom_names = set()
+        verified_event_names = [
+            (
+                self._normalize_search_text(str(event.get("name") or "")).strip(),
+                event,
+            )
+            for event in verified_events
+            if str(event.get("name") or "").strip()
+        ]
+
+        for day_index, day in enumerate(daily_plan):
+            if not isinstance(day, dict):
+                invalid(f"ngày {day_index + 1} không đúng định dạng")
+            if type(day.get("day")) is not int or day["day"] != day_index + 1:
+                invalid(f"số thứ tự ngày {day_index + 1} không hợp lệ")
+
+            expected_date = request.startDate.date() + timedelta(days=day_index)
+            actual_date = self._parse_context_date(day.get("date"))
+            if actual_date != expected_date:
+                invalid(f"ngày {day_index + 1} không khớp ngày chuyến đi")
+
+            activities = day.get("activities")
+            if not isinstance(activities, list) or not 3 <= len(activities) <= 5:
+                invalid(f"ngày {day_index + 1} phải có từ 3 đến 5 hoạt động")
+
+            previous_minutes = -1
+            for activity_index, activity in enumerate(activities):
+                if not isinstance(activity, dict):
+                    invalid(f"hoạt động {activity_index + 1} ngày {day_index + 1} không hợp lệ")
+
+                title = activity.get("title")
+                description = activity.get("description")
+                time_value = activity.get("time")
+                if not isinstance(title, str) or not title.strip() or len(title) > 200:
+                    invalid(f"hoạt động {activity_index + 1} ngày {day_index + 1} thiếu tên hợp lệ")
+                if (
+                    not isinstance(description, str)
+                    or not description.strip()
+                    or len(description) > 1000
+                ):
+                    invalid(f"mô tả hoạt động ngày {day_index + 1} không hợp lệ")
+
+                if not isinstance(time_value, str) or not re.fullmatch(
+                    r"(?:[01]\d|2[0-3]):[0-5]\d",
+                    time_value,
+                ):
+                    invalid(f"giờ hoạt động ngày {day_index + 1} phải theo định dạng HH:mm")
+                current_minutes = int(time_value[:2]) * 60 + int(time_value[3:])
+                if current_minutes <= previous_minutes:
+                    invalid(f"giờ hoạt động ngày {day_index + 1} bị trùng hoặc sai thứ tự")
+                previous_minutes = current_minutes
+
+                searchable_text = self._normalize_search_text(
+                    f"{title} {description}"
+                )
+                for custom_name in custom_names:
+                    if custom_name in searchable_text:
+                        found_custom_names.add(custom_name)
+
+                destination_id = activity.get("destinationId")
+                if any(name in searchable_text for name in custom_names):
+                    activity.pop("destinationId", None)
+                    activity.pop("latitude", None)
+                    activity.pop("longitude", None)
+                elif destination_id in (None, ""):
+                    activity.pop("destinationId", None)
+                    activity.pop("latitude", None)
+                    activity.pop("longitude", None)
+                elif not isinstance(destination_id, str) or destination_id not in catalog_by_id:
+                    invalid(f"hoạt động tham chiếu địa điểm ngoài danh mục: {destination_id}")
+                else:
+                    found_required_ids.add(destination_id)
+                    place = catalog_by_id[destination_id]
+                    try:
+                        latitude = float(place.get("latitude"))
+                        longitude = float(place.get("longitude"))
+                    except (TypeError, ValueError):
+                        activity.pop("latitude", None)
+                        activity.pop("longitude", None)
+                    else:
+                        if (
+                            math.isfinite(latitude)
+                            and math.isfinite(longitude)
+                            and -90 <= latitude <= 90
+                            and -180 <= longitude <= 180
+                        ):
+                            activity["latitude"] = latitude
+                            activity["longitude"] = longitude
+                        else:
+                            activity.pop("latitude", None)
+                            activity.pop("longitude", None)
+
+                if str(activity.get("type") or "").strip().lower() == "event":
+                    matching_event = next(
+                        (
+                            event
+                            for event_name, event in verified_event_names
+                            if event_name and event_name in searchable_text
+                        ),
+                        None,
+                    )
+                    if matching_event is None:
+                        invalid("hoạt động sự kiện không khớp sự kiện đã xác minh")
+                    if not (
+                        matching_event["startDate"]
+                        <= expected_date
+                        <= matching_event["endDate"]
+                    ):
+                        invalid("ngày hoạt động sự kiện nằm ngoài thời gian diễn ra")
+
+        missing_ids = required_ids - found_required_ids
+        if missing_ids:
+            invalid("chưa đưa đủ địa điểm bắt buộc vào lịch trình")
+        if set(custom_names) - found_custom_names:
+            invalid("chưa đưa đủ địa điểm tự nhập vào lịch trình")
+
+        trip_data["destination"] = request.destination
+        trip_data["currentLocation"] = request.currentLocation
+        trip_data["startDate"] = request.startDate
+        trip_data["endDate"] = request.endDate
+        trip_data["totalDays"] = expected_days
+        trip_data["budget"] = f"{request.budget:,.0f} {request.currency}"
+        return trip_data
 
     @staticmethod
     def _text_from_ai(value: Any) -> str:
@@ -625,7 +1124,11 @@ class AiService:
 
             # Chuẩn bị tasks context
             weather_task = self.fetch_weather_context(request.destination, request.startDate, request.endDate)
-            events_task = self.fetch_events_context(request.destination, request.startDate, request.endDate)
+            events_task = self._get_verified_events(
+                request.destination,
+                request.startDate,
+                request.endDate,
+            )
             
             # Hàm phụ để xử lý logic lấy địa điểm (tránh block các tác vụ khác)
             async def fetch_places_logic() -> Tuple[List[Dict[str, Any]], str]:
@@ -649,10 +1152,16 @@ class AiService:
                     return places, "ANONYMOUS"
 
             # Thực thi song song cả 3 tác vụ bằng asyncio.gather
-            (raw_places, rag_source_label), weather_context, events_context = await asyncio.gather(
+            (raw_places, rag_source_label), weather_context, verified_events = await asyncio.gather(
                 fetch_places_logic(),
                 weather_task,
                 events_task
+            )
+            events_context = self._format_verified_events_context(
+                verified_events,
+                request.destination,
+                request.startDate,
+                request.endDate,
             )
 
             # ═══════════════════════════════════════════════════════
@@ -676,6 +1185,24 @@ class AiService:
                                 logger.warning(f"⚠️ Địa điểm bắt buộc '{dest_id}' không tồn tại trong Firestore.")
                         except Exception as e:
                             logger.error(f"❌ Lỗi khi tải địa điểm bắt buộc '{dest_id}' từ Firestore: {e}")
+
+            available_place_ids = {
+                str(place.get("id"))
+                for place in raw_places
+                if place.get("id") is not None
+            }
+            missing_must_visit_ids = {
+                str(place_id)
+                for place_id in must_visit_ids
+            } - available_place_ids
+            if missing_must_visit_ids:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "Không thể xác minh một hoặc nhiều địa điểm bắt buộc. "
+                        "Hãy chọn lại địa điểm trong danh mục."
+                    ),
+                )
 
             # ═══════════════════════════════════════════════════════
             # BƯỚC 2: XÂY DỰNG RAG CONTEXT
@@ -770,6 +1297,12 @@ class AiService:
                 )
 
             self._attach_destination_ids(trip_data, raw_places, request.destination)
+            trip_data = self._validate_generated_trip(
+                trip_data,
+                request,
+                raw_places,
+                verified_events,
+            )
             self._normalize_transportation_details(trip_data)
             trip_data["accommodationSuggestions"] = (
                 accommodation_context + accommodation_search_suggestions
@@ -937,21 +1470,50 @@ Quy tắc:
         try:
             trip_context = request.tripContext
             destination = str(trip_context.get("destination") or "").strip()
+            normalized_message = self._normalize_search_text(request.message)
+            weather_query = bool(re.search(
+                r"\b(thoi tiet|du bao|canh bao|mua|nhiet do|gio|weather|forecast|"
+                r"rain|temperature|wind)\b",
+                normalized_message,
+            ))
             lodging_query = bool(re.search(
                 r"\b(khach san|hotel|homestay|cho nghi|cho o|phong|nha nghi|resort|hostel|motel|"
                 r"accommodation|lodging|room)\b",
-                self._normalize_search_text(request.message),
+                normalized_message,
             ))
             place_query = bool(re.search(
                 r"\b(dia diem|tham quan|quan an|nha hang|an gi|choi gi|di dau|gia ve|"
                 r"goi y|gan day|gan do|cafe|ca phe|du lich|restaurant|attraction|"
                 r"things to do|tourist spot)\b",
-                self._normalize_search_text(request.message),
+                normalized_message,
             ))
 
             places: List[Dict[str, Any]] = []
             accommodations: List[Dict[str, Any]] = []
             retrieval_context: Dict[str, Any] = {}
+            weather_forecast: Optional[str] = None
+            if weather_query and destination:
+                explicit_weather_date = self._extract_explicit_weather_date(
+                    request.message
+                )
+                start_date = explicit_weather_date or self._parse_datetime(
+                    trip_context.get("startDate")
+                )
+                end_date = explicit_weather_date or self._parse_datetime(
+                    trip_context.get("endDate")
+                )
+                if start_date is not None and end_date is not None:
+                    weather_forecast = await self.fetch_weather_context(
+                        destination,
+                        start_date,
+                        end_date,
+                    )
+                    retrieval_context["weather_forecast"] = weather_forecast
+                else:
+                    retrieval_context["weather_forecast"] = (
+                        "Chưa có ngày đi hợp lệ trong thông tin chuyến đi; "
+                        "không suy đoán dự báo."
+                    )
             if place_query and destination:
                 places = await asyncio.to_thread(
                     self._search_destination_catalog,
@@ -1005,7 +1567,28 @@ Quy tắc:
                 role = "user" if msg.sender == "user" else "assistant"
                 history.append({"role": role, "content": msg.text})
 
-            reply = await self._call_ai_core(user_input, is_json=False, chat_history=history, model_id=self.model_id)
+            try:
+                reply = await self._call_ai_core(
+                    user_input,
+                    is_json=False,
+                    chat_history=history,
+                    model_id=self.model_id,
+                )
+            except HTTPException as error:
+                if (
+                    weather_query
+                    and weather_forecast
+                    and weather_forecast.startswith("Dự báo Open-Meteo")
+                    and error.status_code in {429, 503}
+                ):
+                    logger.warning(
+                        "Chat provider returned HTTP %s for a weather chat; "
+                        "returning the verified forecast directly.",
+                        error.status_code,
+                    )
+                    reply = f"### Dự báo thời tiết\n\n{weather_forecast}"
+                else:
+                    raise
 
             return {
                 "reply": reply,
@@ -1033,7 +1616,7 @@ Quy tắc:
         return normalized.replace("đ", "d")
 
     @staticmethod
-    def _price_updated_at(value: Any) -> Optional[datetime]:
+    def _parse_datetime(value: Any) -> Optional[datetime]:
         if isinstance(value, datetime):
             return value
         if isinstance(value, str):
@@ -1044,6 +1627,20 @@ Quy tắc:
         if hasattr(value, "to_datetime"):
             return value.to_datetime()
         return None
+
+    @staticmethod
+    def _first_https_image(data: Dict[str, Any]) -> str:
+        image_urls = [data.get("imageUrl")]
+        images = data.get("images")
+        if isinstance(images, list):
+            image_urls.extend(images)
+        for value in image_urls:
+            if not isinstance(value, str):
+                continue
+            parsed = urlparse(value)
+            if parsed.scheme == "https" and parsed.netloc:
+                return value
+        return ""
 
     def _load_accommodation_suggestions(
         self,
@@ -1069,7 +1666,7 @@ Quy tắc:
 
             price = data.get("pricePerNight")
             currency = str(data.get("currency") or "VND")
-            verified_at = self._price_updated_at(data.get("verifiedAt"))
+            verified_at = self._parse_datetime(data.get("verifiedAt"))
             if verified_at and verified_at.tzinfo is None:
                 verified_at = verified_at.replace(tzinfo=timezone.utc)
             is_price_current = (
@@ -1084,6 +1681,7 @@ Quy tắc:
                 "type": str(data.get("type") or "Accommodation"),
                 "address": str(data.get("address") or ""),
                 "rating": data.get("rating"),
+                "imageUrl": self._first_https_image(data),
                 "priceLabel": (
                     f"{price:,.0f} {currency}/đêm (tham khảo, xác nhận lại)"
                     if is_price_current
@@ -1183,6 +1781,7 @@ Quy tắc:
                 "category": str(place.get("category") or ""),
                 "address": str(place.get("address") or place.get("province") or ""),
                 "rating": place.get("averageRating") or place.get("rating"),
+                "imageUrl": self._first_https_image(place),
                 "source": "Danh mục TripHero",
                 "ticketPrice": place.get("ticketPrice"),
                 "priceLabel": (
@@ -1465,7 +2064,10 @@ Quy tắc:
                 # Ghi đè biến weather_context trong request để gửi cho Prompt
                 request.weather_context = f"Thời tiết: {weather_context}\nSự kiện: {events_context}"
             else:
-                request.weather_context = "Không có thông tin dự báo."
+                request.weather_context = (
+                    "Chưa có dữ liệu thời tiết đã xác minh cho ngày đi. "
+                    "Không suy đoán điều kiện thời tiết."
+                )
 
             # 2. Lấy prompt
             prompt = AiPromptBuilder.build_packing_list_prompt(request)

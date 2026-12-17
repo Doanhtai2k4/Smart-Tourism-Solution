@@ -8,6 +8,44 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
+    function isTripParticipant(tripId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/trips/$(tripId))
+        && (
+          get(/databases/$(database)/documents/trips/$(tripId)).data.userId == request.auth.uid
+          || (get(/databases/$(database)/documents/trips/$(tripId)).data.member_ids != null
+            && request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.member_ids)
+          || (get(/databases/$(database)/documents/trips/$(tripId)).data.memberIds != null
+            && request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.memberIds)
+        );
+    }
+
+    function isCompletedTrip(tripId) {
+      return exists(/databases/$(database)/documents/trips/$(tripId))
+        && (
+          get(/databases/$(database)/documents/trips/$(tripId)).data.isVisited == true
+          || get(/databases/$(database)/documents/trips/$(tripId)).data.status == 'visited'
+        );
+    }
+
+    function isEligibleVisitedTripReview(tripId, destinationId) {
+      return isTripParticipant(tripId)
+        && isCompletedTrip(tripId)
+        && exists(/databases/$(database)/documents/destinations/$(destinationId))
+        && get(/databases/$(database)/documents/trips/$(tripId)).data.destination is string
+        && get(/databases/$(database)/documents/destinations/$(destinationId)).data.name is string
+        && (
+          get(/databases/$(database)/documents/trips/$(tripId)).data.destination
+            == get(/databases/$(database)/documents/destinations/$(destinationId)).data.name
+          || (
+            get(/databases/$(database)/documents/trips/$(tripId)).data.destinationLowerCase is string
+            && get(/databases/$(database)/documents/destinations/$(destinationId)).data.nameLowerCase is string
+            && get(/databases/$(database)/documents/trips/$(tripId)).data.destinationLowerCase
+              == get(/databases/$(database)/documents/destinations/$(destinationId)).data.nameLowerCase
+          )
+        );
+    }
+
     // 1. Công khai danh mục địa điểm và cho phép cập nhật số liệu
     match /destinations/{destId} {
       allow read: if true;
@@ -17,13 +55,103 @@ service cloud.firestore {
       // Hoặc cho phép Admin toàn quyền chỉnh sửa
       allow update: if isAdmin() || (request.auth != null && 
         (request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['viewCount', 'favoriteCount', 'ratingCount', 'averageRating', 'updatedAt', 'trendingScore'])));
+        .hasOnly(['viewCount', 'favoriteCount', 'updatedAt', 'trendingScore'])));
 
       // Sub-collection reviews bên trong mỗi địa điểm
       match /reviews/{userId} {
         allow read: if true;
-        allow write: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+        allow write: if isAdmin();
       }
+    }
+
+    // User submissions stay private until an admin publishes them.
+    match /destination_review_submissions/{submissionId} {
+      allow read: if isAdmin()
+        || (request.auth != null
+          && (submissionId.matches('.*_' + request.auth.uid + '$')
+            || resource.data.userId == request.auth.uid));
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll([
+          'destinationId', 'destinationName', 'tripId', 'userId',
+          'userName', 'userPhoto', 'rating', 'comment', 'status',
+          'submittedAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'destinationId', 'destinationName', 'tripId', 'userId',
+          'userName', 'userPhoto', 'rating', 'comment', 'status',
+          'submittedAt', 'updatedAt'
+        ])
+        && request.resource.data.destinationId is string
+        && request.resource.data.tripId is string
+        && submissionId == request.resource.data.destinationId + '_' + request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && isEligibleVisitedTripReview(
+          request.resource.data.tripId,
+          request.resource.data.destinationId
+        )
+        && request.resource.data.destinationName is string
+        && request.resource.data.destinationName.size() <= 200
+        && request.resource.data.userName is string
+        && request.resource.data.userName.size() <= 120
+        && request.resource.data.userPhoto is string
+        && request.resource.data.userPhoto.size() <= 2000
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 1000
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        || (request.auth != null
+          && resource.data.userId == request.auth.uid
+          && (!('isLocked' in resource.data) || resource.data.isLocked != true)
+          && request.resource.data.keys().hasAll([
+            'destinationId', 'destinationName', 'tripId', 'userId',
+            'userName', 'userPhoto', 'rating', 'comment', 'status',
+            'submittedAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'destinationId', 'destinationName', 'tripId', 'userId',
+            'userName', 'userPhoto', 'rating', 'comment', 'status',
+            'submittedAt', 'updatedAt', 'moderatedAt', 'moderatedBy',
+            'moderationNote', 'isLocked', 'lockUpdatedAt', 'lockUpdatedBy'
+          ])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'destinationId', 'destinationName', 'tripId', 'userId',
+            'userName', 'userPhoto', 'rating', 'comment', 'status',
+            'submittedAt', 'updatedAt', 'moderatedAt', 'moderatedBy',
+            'moderationNote'
+          ])
+          && request.resource.data.destinationId == resource.data.destinationId
+          && request.resource.data.tripId is string
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.userId == request.auth.uid
+          && submissionId == request.resource.data.destinationId + '_' + request.auth.uid
+          && isEligibleVisitedTripReview(
+            request.resource.data.tripId,
+            request.resource.data.destinationId
+          )
+          && request.resource.data.destinationName is string
+          && request.resource.data.destinationName.size() <= 200
+          && request.resource.data.userName is string
+          && request.resource.data.userName.size() <= 120
+          && request.resource.data.userPhoto is string
+          && request.resource.data.userPhoto.size() <= 2000
+          && request.resource.data.rating is number
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() <= 1000
+          && request.resource.data.status == 'pending'
+          && request.resource.data.submittedAt == request.time
+          && request.resource.data.updatedAt == request.time);
+      allow delete: if isAdmin();
+    }
+
+    match /rejected_destination_review_archive/{archiveId} {
+      allow read, write: if isAdmin();
     }
 
     // 2. Favorites (Sub-collection của User)
@@ -114,6 +242,30 @@ service cloud.firestore {
             && request.resource.data.reportId.size() > 0
             && request.resource.data.reportId.size() <= 200);
       }
+
+      // Private AI conversation history scoped to its owner and trip.
+      match /ai_chats/{tripId}/messages/{messageId} {
+        allow read, delete: if request.auth != null
+          && request.auth.uid == userId;
+        allow create: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasAll(['text', 'sender', 'timestamp'])
+          && request.resource.data.keys().hasOnly([
+            'text', 'sender', 'timestamp', 'response'
+          ])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 8000
+          && request.resource.data.sender in ['user', 'ai']
+          && request.resource.data.timestamp == request.time
+          && (!('response' in request.resource.data)
+            || (request.resource.data.response is map
+              && request.resource.data.response.keys().hasOnly([
+                'reply', 'places', 'accommodations', 'hotelSearchLinks',
+                'hotelSearchUrl', 'availabilityNote'
+              ])));
+        allow update: if false;
+      }
     }
 
     // 6. Trips (Chuyến đi)
@@ -125,22 +277,17 @@ service cloud.firestore {
         isAdmin()
       );
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update: if isAdmin() || (request.auth != null && (
-        request.resource.data.userId == request.auth.uid || 
-        (resource.data.userId != null && resource.data.userId == request.auth.uid) ||
-        (resource.data.member_ids != null && request.auth.uid in resource.data.member_ids) ||
-        (resource.data.memberIds != null && request.auth.uid in resource.data.memberIds)
-      ));
+      allow update: if isAdmin()
+        || (!isCompletedTrip(tripId) && isTripParticipant(tripId));
       allow delete: if isAdmin() || (request.auth != null && resource.data.userId == request.auth.uid);
       
-      // Cho phép truy cập vào các sub-collection (expenses, vault, info, chat)
+      // Completed trips remain readable, but their nested trip data is immutable.
       match /{document=**} {
-        allow read, write: if isAdmin() || (request.auth != null && (
-          get(/databases/$(database)/documents/trips/$(tripId)).data.userId == request.auth.uid || 
-          (get(/databases/$(database)/documents/trips/$(tripId)).data.member_ids != null && request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.member_ids) ||
-          (get(/databases/$(database)/documents/trips/$(tripId)).data.memberIds != null && request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.memberIds)
-        ));
+        allow read: if isAdmin() || isTripParticipant(tripId);
+        allow write: if isAdmin()
+          || (!isCompletedTrip(tripId) && isTripParticipant(tripId));
       }
     }
+
   }
 }

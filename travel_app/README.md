@@ -264,10 +264,13 @@ Khi hỏi tìm khách sạn/chỗ nghỉ trong tab Trợ lý AI, app mở các l
 | Chức năng | Mô tả |
 |-----------|-------|
 | **Personalized Recommend**| Danh sách địa điểm gợi ý cá nhân hóa xếp đầu tiên tại màn hình Khám phá. |
-| **AI Chatbot** | Trợ lý hỏi đáp phổ thông, nhận ngữ cảnh chuyến đi hiện tại và hỗ trợ tra cứu du lịch. |
+| **AI Chatbot** | Trợ lý hỏi đáp phổ thông, nhận ngữ cảnh chuyến đi hiện tại và hỗ trợ tra cứu du lịch. Hội thoại được lưu riêng theo tài khoản và chuyến đi để tiếp tục sau khi mở lại ứng dụng. |
 | **Tra cứu từ chatbot** | Gợi ý địa điểm từ danh mục ứng dụng; tìm chỗ nghỉ theo điểm đến/ngày đi và mở bản đồ hoặc kiểm tra giá, phòng trống qua trang đặt chỗ. Giá và tình trạng phòng không được AI tự suy đoán. |
+| **Quản lý dữ liệu chat AI** | Nút xóa ở đầu tab AI xóa lịch sử của chuyến đi hiện tại; Firestore Rules giới hạn đọc, ghi và xóa cho đúng chủ tài khoản. |
 | **Packing List** | Tự động lập danh sách hành lý tương ứng với thời tiết tại điểm đến. |
 | **Emergency Support** | Tra cứu cẩm nang sơ cứu, số điện thoại khẩn cấp, địa chỉ Đại sứ quán. |
+
+Trước khi phát hành thay đổi này, triển khai `travel_app/firestore.rules` bằng `firebase deploy --only firestore:rules` từ thư mục `travel_app`.
 
 ---
 

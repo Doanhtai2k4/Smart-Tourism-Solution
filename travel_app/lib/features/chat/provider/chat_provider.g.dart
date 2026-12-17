@@ -40,7 +40,7 @@ final class ChatNotifierProvider extends $NotifierProvider<ChatNotifier, bool> {
   }
 }
 
-String _$chatNotifierHash() => r'd86247abcb5959c050a3ba03416d012c2a079574';
+String _$chatNotifierHash() => r'9dda4829a134b8d92a1227e2e84175f63a67360c';
 
 abstract class _$ChatNotifier extends $Notifier<bool> {
   bool build();

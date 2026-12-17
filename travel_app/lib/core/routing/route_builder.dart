@@ -19,7 +19,6 @@ import '../../features/settings/screens/about_screen.dart';
 import '../../features/trip/screen/home_page.dart';
 import '../../features/notifications/screens/notification_screen.dart';
 
-
 import '../../features/trip/screen/trip_detail_page.dart';
 import '../../features/trip/screen/group_trips_page.dart';
 import '../../features/chat/screen/chat_page.dart';
@@ -90,7 +89,11 @@ class RouteBuilders {
           GoRoute(
             path: AppRoutes.history,
             name: RouteNames.history,
-            builder: (_, _) => const TripHistory(),
+            builder: (_, state) => TripHistory(
+              tripToReviewId: state.extra is String
+                  ? state.extra as String
+                  : null,
+            ),
           ),
           GoRoute(
             path: AppRoutes.settings,
@@ -118,7 +121,10 @@ class RouteBuilders {
         name: RouteNames.vault,
         builder: (context, state) {
           final travelId = state.pathParameters['travelId']!;
-          return DocumentListScreen(tripId: travelId);
+          return DocumentListScreen(
+            tripId: travelId,
+            readOnly: state.extra == true,
+          );
         },
       ),
       GoRoute(
@@ -126,7 +132,10 @@ class RouteBuilders {
         name: RouteNames.emergency,
         builder: (context, state) {
           final travelId = state.pathParameters['travelId']!;
-          return EmergencyInfoScreen(tripId: travelId);
+          return EmergencyInfoScreen(
+            tripId: travelId,
+            readOnly: state.extra == true,
+          );
         },
       ),
       GoRoute(
@@ -174,7 +183,10 @@ class RouteBuilders {
         name: RouteNames.expenses,
         builder: (context, state) {
           final travelId = state.pathParameters['travelId']!;
-          return ExpenseListScreen(tripId: travelId);
+          return ExpenseListScreen(
+            tripId: travelId,
+            readOnly: state.extra == true,
+          );
         },
       ),
       GoRoute(
@@ -213,7 +225,5 @@ class RouteBuilders {
         builder: (_, _) => const NotificationScreen(),
       ),
     ];
-
-
   }
 }

@@ -12,6 +12,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appName => 'Travel AI';
 
   @override
+  String get trip_review_title => 'Rate a destination from your trip';
+
+  @override
+  String get trip_review_prompt =>
+      'Approved reviews are public and update the destination rating.';
+
+  @override
+  String get trip_review_comment_hint => 'Comment about the trip (optional)';
+
+  @override
+  String get trip_review_load_failed => 'Could not load your trip review.';
+
+  @override
+  String get trip_review_destination_not_found =>
+      'Could not find the destination to attach this review.';
+
+  @override
+  String get trip_review_pending =>
+      'Your review is waiting for admin approval.';
+
+  @override
+  String get trip_review_approved =>
+      'Your review is approved and visible to the community.';
+
+  @override
+  String get trip_review_rejected =>
+      'Your review was rejected and does not affect the destination rating.';
+
+  @override
+  String get trip_review_locked =>
+      'An administrator locked this review. You can no longer edit it.';
+
+  @override
   String get onboarding_title => 'Go plan with Travel AI.';
 
   @override

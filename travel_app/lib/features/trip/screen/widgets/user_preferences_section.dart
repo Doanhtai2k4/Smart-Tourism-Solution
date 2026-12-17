@@ -14,43 +14,53 @@ class UserPreferencesSection extends StatelessWidget {
     final prefs = <_PreferenceItem>[];
 
     if (trip.companions?.isNotEmpty ?? false) {
-      prefs.add(_PreferenceItem(
-        icon: Icons.people_outline,
-        label: context.l10n.traveling_with,
-        value: trip.companions!,
-      ));
+      prefs.add(
+        _PreferenceItem(
+          icon: Icons.people_outline,
+          label: context.l10n.traveling_with,
+          value: trip.companions!,
+        ),
+      );
     }
 
     if (trip.pace?.isNotEmpty ?? false) {
-      prefs.add(_PreferenceItem(
-        icon: Icons.speed_outlined,
-        label: context.l10n.trip_pace,
-        value: trip.pace!,
-      ));
+      prefs.add(
+        _PreferenceItem(
+          icon: Icons.speed_outlined,
+          label: context.l10n.trip_pace,
+          value: trip.pace!,
+        ),
+      );
     }
 
     if (trip.foodPreference?.isNotEmpty ?? false) {
-      prefs.add(_PreferenceItem(
-        icon: Icons.restaurant_outlined,
-        label: context.l10n.food_preference,
-        value: trip.foodPreference!,
-      ));
+      prefs.add(
+        _PreferenceItem(
+          icon: Icons.restaurant_outlined,
+          label: context.l10n.food_preference,
+          value: trip.foodPreference!,
+        ),
+      );
     }
 
     if (trip.accommodationType?.isNotEmpty ?? false) {
-      prefs.add(_PreferenceItem(
-        icon: Icons.hotel_outlined,
-        label: context.l10n.accommodation,
-        value: trip.accommodationType!,
-      ));
+      prefs.add(
+        _PreferenceItem(
+          icon: Icons.hotel_outlined,
+          label: context.l10n.accommodation,
+          value: trip.accommodationType!,
+        ),
+      );
     }
 
     if (trip.transportPreferences?.isNotEmpty ?? false) {
-      prefs.add(_PreferenceItem(
-        icon: Icons.directions_car_outlined,
-        label: context.l10n.transportation,
-        value: trip.transportPreferences!,
-      ));
+      prefs.add(
+        _PreferenceItem(
+          icon: Icons.directions_car_outlined,
+          label: context.l10n.transportation,
+          value: trip.transportPreferences!,
+        ),
+      );
     }
 
     if (prefs.isEmpty && trip.interests.isEmpty) return const SizedBox.shrink();
@@ -65,15 +75,17 @@ class UserPreferencesSection extends StatelessWidget {
             title: context.l10n.tripsSummary,
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              ...prefs.map((p) => _PreferenceCard(item: p)),
-            ],
+        if (prefs.isNotEmpty)
+          SizedBox(
+            height: 140,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: prefs.map((p) => _PreferenceCard(item: p)).toList(),
+              ),
+            ),
           ),
-        ),
         if (trip.interests.isNotEmpty) ...[
           const SizedBox(height: 16),
           Padding(
@@ -83,12 +95,19 @@ class UserPreferencesSection extends StatelessWidget {
               runSpacing: 8,
               children: trip.interests.map((interest) {
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primaryContainer.withAlpha(51),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer.withAlpha(51),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: Theme.of(context).colorScheme.primary.withAlpha(51),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withAlpha(51),
                     ),
                   ),
                   child: Text(
@@ -162,20 +181,14 @@ class _PreferenceCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             item.label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).hintColor,
-            ),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
             item.value,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

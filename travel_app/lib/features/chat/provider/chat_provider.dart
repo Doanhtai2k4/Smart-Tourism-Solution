@@ -93,12 +93,9 @@ class ChatNotifier extends _$ChatNotifier {
         history: history,
       );
       return aiResponseText;
-    } catch (e) {
+    } on Exception catch (e) {
       debugPrint("Lỗi getAiResponse: $e");
-      return const AiChatResponse(
-        reply:
-            'Xin lỗi, tôi đang gặp sự cố kết nối với trợ lý ảo. Vui lòng kiểm tra internet và thử lại sau.',
-      );
+      rethrow;
     } finally {
       state = false;
     }

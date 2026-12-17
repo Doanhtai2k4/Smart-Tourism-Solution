@@ -13,7 +13,13 @@ import 'package:travel_app/features/trip/provider/user_trips_provider.dart';
 
 class ExpenseListScreen extends ConsumerWidget {
   final String tripId;
-  const ExpenseListScreen({super.key, required this.tripId});
+  final bool readOnly;
+
+  const ExpenseListScreen({
+    super.key,
+    required this.tripId,
+    this.readOnly = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,9 +35,7 @@ class ExpenseListScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           _buildSliverAppBar(context, total, budget),
-          SliverToBoxAdapter(
-            child: _buildChartSection(context, summary),
-          ),
+          SliverToBoxAdapter(child: _buildChartSection(context, summary)),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
@@ -62,29 +66,31 @@ class ExpenseListScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate(
-                        (context, index) => _buildExpenseItem(context, expenses[index], ref)
-                            .animate(delay: (index * 50).ms)
-                            .fadeIn(duration: 400.ms)
-                            .slideX(begin: 0.1),
+                        (context, index) =>
+                            _buildExpenseItem(context, expenses[index], ref)
+                                .animate(delay: (index * 50).ms)
+                                .fadeIn(duration: 400.ms)
+                                .slideX(begin: 0.1),
                         childCount: expenses.length,
                       ),
                     ),
                   ),
             loading: () => const SliverToBoxAdapter(child: ListSkeleton()),
-            error: (err, _) => SliverFillRemaining(
-              child: Center(child: Text("Lỗi: $err")),
-            ),
+            error: (err, _) =>
+                SliverFillRemaining(child: Center(child: Text("Lỗi: $err"))),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 100)),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddExpenseSheet(context, tripId),
-        label: const Text("Thêm chi tiêu"),
-        icon: const Icon(Icons.add),
-        backgroundColor: colors.primary,
-        foregroundColor: Colors.white,
-      ),
+      floatingActionButton: readOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _showAddExpenseSheet(context, tripId),
+              label: const Text("Thêm chi tiêu"),
+              icon: const Icon(Icons.add),
+              backgroundColor: colors.primary,
+              foregroundColor: Colors.white,
+            ),
     );
   }
 
@@ -213,86 +219,108 @@ class ExpenseListScreen extends ConsumerWidget {
     );
   }
 
-  List<PieChartSectionData> _buildChartSections(BuildContext context, Map<String, double> summary) {
+  List<PieChartSectionData> _buildChartSections(
+    BuildContext context,
+    Map<String, double> summary,
+  ) {
     final total = summary['total'] ?? 1;
     final List<PieChartSectionData> sections = [];
-    
+
     int index = 0;
     summary.forEach((key, value) {
       if (key == 'total' || value == 0) return;
-      
-      sections.add(PieChartSectionData(
-        color: _getCategoryColor(index),
-        value: value,
-        title: '${(value / total * 100).toInt()}%',
-        radius: 50,
-        titleStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
+
+      sections.add(
+        PieChartSectionData(
+          color: _getCategoryColor(index),
+          value: value,
+          title: '${(value / total * 100).toInt()}%',
+          radius: 50,
+          titleStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
-      ));
+      );
       index++;
     });
-    
+
     return sections;
   }
 
   Widget _buildLegend(BuildContext context, Map<String, double> summary) {
     final List<Widget> items = [];
     int index = 0;
-    
+
     summary.forEach((key, value) {
       if (key == 'total' || value == 0) return;
       items.add(_buildLegendItem(context, key, _getCategoryColor(index)));
       index++;
     });
 
-    return Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      children: items,
-    );
+    return Wrap(spacing: 16, runSpacing: 8, children: items);
   }
 
   Widget _buildLegendItem(BuildContext context, String category, Color color) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
         const SizedBox(width: 4),
         Text(category, style: const TextStyle(fontSize: 12)),
       ],
     );
   }
 
-  Widget _buildExpenseItem(BuildContext context, ExpenseModel expense, WidgetRef ref) {
+  Widget _buildExpenseItem(
+    BuildContext context,
+    ExpenseModel expense,
+    WidgetRef ref,
+  ) {
     final currencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫');
-    
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: context.colors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.colors.outlineVariant.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: context.colors.outlineVariant.withValues(alpha: 0.5),
+        ),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: _getCategoryColorByEnum(expense.category).withValues(alpha: 0.1),
+              color: _getCategoryColorByEnum(
+                expense.category,
+              ).withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(_getCategoryIcon(expense.category), color: _getCategoryColorByEnum(expense.category)),
+            child: Icon(
+              _getCategoryIcon(expense.category),
+              color: _getCategoryColorByEnum(expense.category),
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(expense.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(
+                  expense.title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
                 Text(
                   "${expense.payerName} • ${DateFormat('dd/MM HH:mm').format(expense.date)}",
                   style: context.text.bodySmall,
@@ -326,29 +354,48 @@ class ExpenseListScreen extends ConsumerWidget {
   }
 
   Color _getCategoryColor(int index) {
-    final colors = [Colors.blue, Colors.green, Colors.orange, Colors.purple, Colors.red, Colors.teal];
+    final colors = [
+      Colors.blue,
+      Colors.green,
+      Colors.orange,
+      Colors.purple,
+      Colors.red,
+      Colors.teal,
+    ];
     return colors[index % colors.length];
   }
 
   Color _getCategoryColorByEnum(ExpenseCategory category) {
     switch (category) {
-      case ExpenseCategory.food: return Colors.orange;
-      case ExpenseCategory.transport: return Colors.blue;
-      case ExpenseCategory.accommodation: return Colors.purple;
-      case ExpenseCategory.shopping: return Colors.pink;
-      case ExpenseCategory.entertainment: return Colors.green;
-      case ExpenseCategory.other: return Colors.grey;
+      case ExpenseCategory.food:
+        return Colors.orange;
+      case ExpenseCategory.transport:
+        return Colors.blue;
+      case ExpenseCategory.accommodation:
+        return Colors.purple;
+      case ExpenseCategory.shopping:
+        return Colors.pink;
+      case ExpenseCategory.entertainment:
+        return Colors.green;
+      case ExpenseCategory.other:
+        return Colors.grey;
     }
   }
 
   IconData _getCategoryIcon(ExpenseCategory category) {
     switch (category) {
-      case ExpenseCategory.food: return Icons.restaurant;
-      case ExpenseCategory.transport: return Icons.directions_bus;
-      case ExpenseCategory.accommodation: return Icons.hotel;
-      case ExpenseCategory.shopping: return Icons.shopping_bag;
-      case ExpenseCategory.entertainment: return Icons.local_activity;
-      case ExpenseCategory.other: return Icons.more_horiz;
+      case ExpenseCategory.food:
+        return Icons.restaurant;
+      case ExpenseCategory.transport:
+        return Icons.directions_bus;
+      case ExpenseCategory.accommodation:
+        return Icons.hotel;
+      case ExpenseCategory.shopping:
+        return Icons.shopping_bag;
+      case ExpenseCategory.entertainment:
+        return Icons.local_activity;
+      case ExpenseCategory.other:
+        return Icons.more_horiz;
     }
   }
 }

@@ -13,7 +13,13 @@ import 'package:shimmer/shimmer.dart';
 
 class DocumentListScreen extends ConsumerWidget {
   final String tripId;
-  const DocumentListScreen({super.key, required this.tripId});
+  final bool readOnly;
+
+  const DocumentListScreen({
+    super.key,
+    required this.tripId,
+    this.readOnly = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,21 +47,24 @@ class DocumentListScreen extends ConsumerWidget {
                   childAspectRatio: 0.8,
                 ),
                 itemCount: docs.length,
-                itemBuilder: (context, index) => _buildDocumentCard(context, docs[index], ref)
-                    .animate(delay: (index * 50).ms)
-                    .fadeIn(duration: 400.ms)
-                    .scale(begin: const Offset(0.9, 0.9)),
+                itemBuilder: (context, index) =>
+                    _buildDocumentCard(context, docs[index], ref)
+                        .animate(delay: (index * 50).ms)
+                        .fadeIn(duration: 400.ms)
+                        .scale(begin: const Offset(0.9, 0.9)),
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text("Lỗi: $err")),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddDocumentSheet(context, tripId),
-        label: const Text("Thêm tài liệu"),
-        icon: const Icon(Icons.add_a_photo_rounded),
-        backgroundColor: colors.primary,
-        foregroundColor: Colors.white,
-      ),
+      floatingActionButton: readOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _showAddDocumentSheet(context, tripId),
+              label: const Text("Thêm tài liệu"),
+              icon: const Icon(Icons.add_a_photo_rounded),
+              backgroundColor: colors.primary,
+              foregroundColor: Colors.white,
+            ),
     );
   }
 
@@ -64,11 +73,18 @@ class DocumentListScreen extends ConsumerWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.folder_open_rounded, size: 80, color: context.colors.primary.withValues(alpha: 0.2)),
+          Icon(
+            Icons.folder_open_rounded,
+            size: 80,
+            color: context.colors.primary.withValues(alpha: 0.2),
+          ),
           const SizedBox(height: 16),
           Text(
             "Chưa có tài liệu nào",
-            style: GoogleFonts.beVietnamPro(fontSize: 18, fontWeight: FontWeight.bold),
+            style: GoogleFonts.beVietnamPro(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           const Text("Lưu vé, hộ chiếu và các giấy tờ quan trọng tại đây."),
@@ -77,10 +93,14 @@ class DocumentListScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDocumentCard(BuildContext context, TravelDocumentModel doc, WidgetRef ref) {
+  Widget _buildDocumentCard(
+    BuildContext context,
+    TravelDocumentModel doc,
+    WidgetRef ref,
+  ) {
     return GestureDetector(
       onTap: () => _openDocument(doc.fileUrl),
-      onLongPress: () => _showDeleteDialog(context, ref, doc),
+      onLongPress: readOnly ? null : () => _showDeleteDialog(context, ref, doc),
       child: Container(
         decoration: BoxDecoration(
           color: context.colors.surface,
@@ -112,14 +132,21 @@ class DocumentListScreen extends ConsumerWidget {
                     ),
                     errorWidget: (context, url, error) => Container(
                       color: context.colors.primary.withValues(alpha: 0.05),
-                      child: Icon(Icons.insert_drive_file_rounded, size: 40, color: context.colors.primary),
+                      child: Icon(
+                        Icons.insert_drive_file_rounded,
+                        size: 40,
+                        color: context.colors.primary,
+                      ),
                     ),
                   ),
                   Positioned(
                     top: 8,
                     right: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black54,
                         borderRadius: BorderRadius.circular(8),
@@ -161,12 +188,18 @@ class DocumentListScreen extends ConsumerWidget {
 
   IconData _getTypeIcon(DocumentType type) {
     switch (type) {
-      case DocumentType.ticket: return Icons.airplane_ticket_rounded;
-      case DocumentType.passport: return Icons.badge_rounded;
-      case DocumentType.hotel: return Icons.hotel_rounded;
-      case DocumentType.visa: return Icons.verified_rounded;
-      case DocumentType.insurance: return Icons.security_rounded;
-      case DocumentType.other: return Icons.description_rounded;
+      case DocumentType.ticket:
+        return Icons.airplane_ticket_rounded;
+      case DocumentType.passport:
+        return Icons.badge_rounded;
+      case DocumentType.hotel:
+        return Icons.hotel_rounded;
+      case DocumentType.visa:
+        return Icons.verified_rounded;
+      case DocumentType.insurance:
+        return Icons.security_rounded;
+      case DocumentType.other:
+        return Icons.description_rounded;
     }
   }
 
@@ -189,14 +222,23 @@ class DocumentListScreen extends ConsumerWidget {
     );
   }
 
-  void _showDeleteDialog(BuildContext context, WidgetRef ref, TravelDocumentModel doc) {
+  void _showDeleteDialog(
+    BuildContext context,
+    WidgetRef ref,
+    TravelDocumentModel doc,
+  ) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text("Xóa tài liệu?"),
-        content: Text("Bạn có chắc chắn muốn xóa tài liệu '${doc.title}' không?"),
+        content: Text(
+          "Bạn có chắc chắn muốn xóa tài liệu '${doc.title}' không?",
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Hủy")),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Hủy"),
+          ),
           TextButton(
             onPressed: () async {
               await ref.read(vaultActionsProvider).deleteDocument(doc);

@@ -56,6 +56,15 @@ class AiChatResponse {
   }
 }
 
+class AiBackendException implements Exception {
+  final String message;
+
+  const AiBackendException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class AiBackendService {
   // Địa chỉ kết nối tới Server Python
   // Chú ý: 10.0.2.2 là localhost dành cho Máy ảo Android (Android Emulator)
@@ -206,17 +215,43 @@ class AiBackendService {
           }
           return AiChatResponse.fromJson(data);
         } else {
-          throw Exception('Lỗi từ Server: ${decodedResponse['message']}');
+          throw AiBackendException(
+            'Lỗi từ máy chủ: ${decodedResponse['message'] ?? 'không rõ nguyên nhân'}.',
+          );
         }
       } else {
-        throw Exception('Lỗi kết nối HTTP: Mã ${response.statusCode}');
+        throw AiBackendException(
+          'Máy chủ trả lỗi HTTP ${response.statusCode}: '
+          '${_chatHttpErrorMessage(response)}',
+        );
       }
     } on TimeoutException {
-      throw Exception('Lỗi: AI phản hồi quá lâu. Vui lòng thử lại sau.');
+      throw const AiBackendException(
+        'AI phản hồi quá lâu. Vui lòng thử lại sau.',
+      );
+    } on AiBackendException {
+      rethrow;
     } catch (e) {
       debugPrint("--- LỖI KẾT NỐI CHAT API ---");
       debugPrint(e.toString());
-      throw Exception('Không thể gửi tin nhắn lúc này. Vui lòng thử lại sau.');
+      throw AiBackendException(
+        'Không kết nối được với AI backend (${e.runtimeType}).',
+      );
     }
+  }
+
+  String _chatHttpErrorMessage(http.Response response) {
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map<String, dynamic>) {
+        final detail = decoded['detail'] ?? decoded['message'];
+        if (detail is String && detail.trim().isNotEmpty) {
+          return detail.trim();
+        }
+      }
+    } on FormatException {
+      return 'Phản hồi lỗi không đúng định dạng.';
+    }
+    return 'Không có thông tin lỗi chi tiết.';
   }
 }

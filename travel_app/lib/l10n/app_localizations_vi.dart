@@ -12,6 +12,39 @@ class AppLocalizationsVi extends AppLocalizations {
   String get appName => 'Trợ lý Du lịch AI';
 
   @override
+  String get trip_review_title => 'Đánh giá địa điểm trong chuyến đi';
+
+  @override
+  String get trip_review_prompt =>
+      'Đánh giá được duyệt sẽ hiển thị công khai và cập nhật điểm địa điểm.';
+
+  @override
+  String get trip_review_comment_hint =>
+      'Nhận xét về chuyến đi (không bắt buộc)';
+
+  @override
+  String get trip_review_load_failed => 'Không tải được đánh giá chuyến đi.';
+
+  @override
+  String get trip_review_destination_not_found =>
+      'Không tìm thấy địa điểm để gắn đánh giá.';
+
+  @override
+  String get trip_review_pending => 'Đánh giá đang chờ quản trị viên duyệt.';
+
+  @override
+  String get trip_review_approved =>
+      'Đánh giá đã được duyệt và đang hiển thị công khai.';
+
+  @override
+  String get trip_review_rejected =>
+      'Đánh giá bị từ chối, không ảnh hưởng đến điểm địa điểm.';
+
+  @override
+  String get trip_review_locked =>
+      'Đánh giá đã bị quản trị viên khóa. Bạn không thể chỉnh sửa.';
+
+  @override
   String get onboarding_title => 'Lên kế hoạch cùng Travel AI.';
 
   @override

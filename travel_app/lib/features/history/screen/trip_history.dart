@@ -9,14 +9,16 @@ import '../../../core/common/empty_state.dart';
 import '../../../core/common/loader.dart';
 import '../../../core/extensions/context_theme.dart';
 import '../../../core/extensions/context_l10n.dart';
-import '../../../shared/models/travel_db_model.dart';
 import '../../../shared/models/destination_model.dart';
 import '../../../shared/widgets/trip_card.dart';
 import '../../trip/provider/user_trips_provider.dart';
+import '../../trip/screen/widgets/trip_review_card.dart';
 import '../../../core/services/recent_view_service.dart';
 
 class TripHistory extends ConsumerStatefulWidget {
-  const TripHistory({super.key});
+  final String? tripToReviewId;
+
+  const TripHistory({super.key, this.tripToReviewId});
 
   @override
   ConsumerState<TripHistory> createState() => _TripHistoryState();
@@ -57,10 +59,10 @@ class _TripHistoryState extends ConsumerState<TripHistory> {
             ],
           ),
         ),
-        body: const TabBarView(
+        body: TabBarView(
           children: [
-            VisitedTripsTab(),
-            RecentViewsTab(),
+            VisitedTripsTab(tripToReviewId: widget.tripToReviewId),
+            const RecentViewsTab(),
           ],
         ),
       ),
@@ -69,7 +71,9 @@ class _TripHistoryState extends ConsumerState<TripHistory> {
 }
 
 class VisitedTripsTab extends ConsumerWidget {
-  const VisitedTripsTab({super.key});
+  final String? tripToReviewId;
+
+  const VisitedTripsTab({super.key, this.tripToReviewId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -77,7 +81,8 @@ class VisitedTripsTab extends ConsumerWidget {
 
     return visitedTripsAsync.when(
       loading: () => const Center(child: Loader()),
-      error: (e, _) => Center(child: Text(context.l10n.error_occurred(e.toString()))),
+      error: (e, _) =>
+          Center(child: Text(context.l10n.error_occurred(e.toString()))),
       data: (trips) {
         if (trips.isEmpty) {
           return EmptyState(
@@ -87,50 +92,75 @@ class VisitedTripsTab extends ConsumerWidget {
           );
         }
 
+        final recentTrips = [...trips]
+          ..sort(
+            (a, b) => (b.visitedAt ?? b.createdAt).compareTo(
+              a.visitedAt ?? a.createdAt,
+            ),
+          );
+
         return ListView.builder(
           padding: const EdgeInsets.all(20),
-          itemCount: trips.length,
+          itemCount: recentTrips.length,
           itemBuilder: (context, index) {
-            final trip = trips[index];
+            final trip = recentTrips[index];
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Stack(
+              child: Column(
                 children: [
-                  TripCard(
-                    trip: trip,
-                    onTap: () => context.pushNamed(
-                      'trip',
-                      pathParameters: {'travelId': trip.travelId},
-                    ),
-                  ),
-                  // Overlay Badge for visited date
-                  if (trip.visitedAt != null)
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.green.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.check_circle, size: 14, color: Colors.white),
-                            const SizedBox(width: 4),
-                            Text(
-                              DateFormat('dd/MM/yyyy').format(trip.visitedAt!),
-                              style: GoogleFonts.beVietnamPro(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                  Stack(
+                    children: [
+                      TripCard(
+                        trip: trip,
+                        onTap: () => context.pushNamed(
+                          'trip',
+                          pathParameters: {'travelId': trip.travelId},
                         ),
                       ),
-                    ),
+                      if (trip.visitedAt != null)
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: IgnorePointer(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.green.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    DateFormat(
+                                      'dd/MM/yyyy',
+                                    ).format(trip.visitedAt!),
+                                    style: GoogleFonts.beVietnamPro(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  TripReviewCard(
+                    tripId: trip.travelId,
+                    autoOpen: trip.travelId == tripToReviewId,
+                  ),
                 ],
               ),
             );
@@ -177,7 +207,8 @@ class _RecentViewsTabState extends State<RecentViewsTab> {
               return const Center(child: Loader());
             }
 
-            if (!firestoreSnapshot.hasData || firestoreSnapshot.data!.docs.isEmpty) {
+            if (!firestoreSnapshot.hasData ||
+                firestoreSnapshot.data!.docs.isEmpty) {
               return EmptyState(
                 icon: Icons.error_outline,
                 title: context.l10n.error_loading_data,
@@ -187,7 +218,10 @@ class _RecentViewsTabState extends State<RecentViewsTab> {
 
             // Map data sang DestinationModel
             final fetchedDestinations = firestoreSnapshot.data!.docs.map((doc) {
-              return DestinationModel.fromFirestore(doc.id, doc.data() as Map<String, dynamic>);
+              return DestinationModel.fromFirestore(
+                doc.id,
+                doc.data() as Map<String, dynamic>,
+              );
             }).toList();
 
             // QUAN TRỌNG: Sắp xếp lại danh sách theo đúng thứ tự của recentIds
@@ -223,10 +257,7 @@ class _RecentViewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => context.pushNamed(
-        'discovery-detail', 
-        extra: destination,
-      ),
+      onTap: () => context.pushNamed('discovery-detail', extra: destination),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
@@ -245,21 +276,26 @@ class _RecentViewCard extends StatelessWidget {
             Expanded(
               flex: 3,
               child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     Image.network(
-                      destination.images.isNotEmpty 
-                        ? destination.images.first 
-                        : 'https://images.unsplash.com/photo-1506744038136-46273834b3fb',
+                      destination.images.isNotEmpty
+                          ? destination.images.first
+                          : 'https://images.unsplash.com/photo-1506744038136-46273834b3fb',
                       fit: BoxFit.cover,
                     ),
                     Positioned(
                       top: 8,
                       right: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.6),
                           borderRadius: BorderRadius.circular(12),
@@ -267,11 +303,19 @@ class _RecentViewCard extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.star, color: Colors.amber, size: 12),
+                            const Icon(
+                              Icons.star,
+                              color: Colors.amber,
+                              size: 12,
+                            ),
                             const SizedBox(width: 2),
                             Text(
                               destination.averageRating.toString(),
-                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
@@ -301,7 +345,11 @@ class _RecentViewCard extends StatelessWidget {
                     const Spacer(),
                     Row(
                       children: [
-                        Icon(Icons.location_on, size: 12, color: context.colors.primary),
+                        Icon(
+                          Icons.location_on,
+                          size: 12,
+                          color: context.colors.primary,
+                        ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(

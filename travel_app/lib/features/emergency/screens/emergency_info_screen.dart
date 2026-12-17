@@ -9,7 +9,13 @@ import 'widgets/emergency_forms.dart';
 
 class EmergencyInfoScreen extends ConsumerWidget {
   final String tripId;
-  const EmergencyInfoScreen({super.key, required this.tripId});
+  final bool readOnly;
+
+  const EmergencyInfoScreen({
+    super.key,
+    required this.tripId,
+    this.readOnly = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,17 +44,24 @@ class EmergencyInfoScreen extends ConsumerWidget {
         body: infoAsync.when(
           data: (info) {
             if (info == null) {
+              if (readOnly) {
+                return const Center(
+                  child: Text('Chưa có thông tin khẩn cấp được lưu.'),
+                );
+              }
               // Yêu cầu khởi tạo dữ liệu ở background sau khi frame hiện tại hoàn tất
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                ref.read(emergencyActionsProvider).setInitialLocalNumbers(tripId);
+                ref
+                    .read(emergencyActionsProvider)
+                    .setInitialLocalNumbers(tripId);
               });
               return const Center(child: CircularProgressIndicator());
             }
             return TabBarView(
               children: [
-                _buildLocalSection(context, ref, info),
-                _buildMedicalSection(context, ref, info),
-                _buildContactsSection(context, ref, info),
+                _buildLocalSection(context, ref, info, readOnly),
+                _buildMedicalSection(context, ref, info, readOnly),
+                _buildContactsSection(context, ref, info, readOnly),
               ],
             );
           },
@@ -59,7 +72,12 @@ class EmergencyInfoScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildLocalSection(BuildContext context, WidgetRef ref, EmergencyModel info) {
+  Widget _buildLocalSection(
+    BuildContext context,
+    WidgetRef ref,
+    EmergencyModel info,
+    bool readOnly,
+  ) {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -69,40 +87,78 @@ class EmergencyInfoScreen extends ConsumerWidget {
           title: "Số điện thoại cứu hộ",
           contacts: info.localNumbers,
           isUrgent: true,
+          readOnly: readOnly,
         ),
         const SizedBox(height: 24),
         _buildInfoCard(
           context,
           title: "Thông tin Đại sứ quán",
-          content: info.embassyInfo ?? "Chưa có thông tin. Hãy lưu lại địa chỉ Đại sứ quán Việt Nam tại điểm đến.",
+          content:
+              info.embassyInfo ??
+              "Chưa có thông tin. Hãy lưu lại địa chỉ Đại sứ quán Việt Nam tại điểm đến.",
           icon: Icons.account_balance_rounded,
-          onEdit: () => _showEditEmbassyDialog(context, ref, info),
+          onEdit: readOnly
+              ? null
+              : () => _showEditEmbassyDialog(context, ref, info),
         ),
       ],
     );
   }
 
-  Widget _buildMedicalSection(BuildContext context, WidgetRef ref, EmergencyModel info) {
+  Widget _buildMedicalSection(
+    BuildContext context,
+    WidgetRef ref,
+    EmergencyModel info,
+    bool readOnly,
+  ) {
     final medical = info.medicalInfo;
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        _buildMedicalRow(context, "Nhóm máu", medical?.bloodType ?? "Chưa rõ", Icons.bloodtype_rounded),
-        _buildMedicalRow(context, "Dị ứng", medical?.allergies ?? "Không có", Icons.warning_amber_rounded),
-        _buildMedicalRow(context, "Tình trạng bệnh lý", medical?.chronicConditions ?? "Không có", Icons.medical_services_rounded),
-        _buildMedicalRow(context, "Ghi chú thêm", medical?.notes ?? "Không có", Icons.note_alt_rounded),
-        const SizedBox(height: 32),
-        OutlinedButton.icon(
-          onPressed: () => _showEditMedicalSheet(context, info),
-          icon: const Icon(Icons.edit_rounded),
-          label: const Text("Cập nhật thông tin y tế"),
-          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+        _buildMedicalRow(
+          context,
+          "Nhóm máu",
+          medical?.bloodType ?? "Chưa rõ",
+          Icons.bloodtype_rounded,
         ),
+        _buildMedicalRow(
+          context,
+          "Dị ứng",
+          medical?.allergies ?? "Không có",
+          Icons.warning_amber_rounded,
+        ),
+        _buildMedicalRow(
+          context,
+          "Tình trạng bệnh lý",
+          medical?.chronicConditions ?? "Không có",
+          Icons.medical_services_rounded,
+        ),
+        _buildMedicalRow(
+          context,
+          "Ghi chú thêm",
+          medical?.notes ?? "Không có",
+          Icons.note_alt_rounded,
+        ),
+        const SizedBox(height: 32),
+        if (!readOnly)
+          OutlinedButton.icon(
+            onPressed: () => _showEditMedicalSheet(context, info),
+            icon: const Icon(Icons.edit_rounded),
+            label: const Text("Cập nhật thông tin y tế"),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _buildContactsSection(BuildContext context, WidgetRef ref, EmergencyModel info) {
+  Widget _buildContactsSection(
+    BuildContext context,
+    WidgetRef ref,
+    EmergencyModel info,
+    bool readOnly,
+  ) {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -113,77 +169,122 @@ class EmergencyInfoScreen extends ConsumerWidget {
           contacts: info.personalContacts,
           isUrgent: false,
           info: info,
+          readOnly: readOnly,
         ),
         const SizedBox(height: 24),
-        ElevatedButton.icon(
-          onPressed: () => _showAddContactSheet(context, info),
-          icon: const Icon(Icons.person_add_rounded),
-          label: const Text("Thêm liên hệ khẩn cấp"),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: context.colors.primary,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 16),
+        if (!readOnly)
+          ElevatedButton.icon(
+            onPressed: () => _showAddContactSheet(context, info),
+            icon: const Icon(Icons.person_add_rounded),
+            label: const Text("Thêm liên hệ khẩn cấp"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.colors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+            ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildEmergencyCard(BuildContext context, WidgetRef ref, {required String title, required List<EmergencyContact> contacts, required bool isUrgent, EmergencyModel? info}) {
+  Widget _buildEmergencyCard(
+    BuildContext context,
+    WidgetRef ref, {
+    required String title,
+    required List<EmergencyContact> contacts,
+    required bool isUrgent,
+    required bool readOnly,
+    EmergencyModel? info,
+  }) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: isUrgent ? Colors.red.shade50 : context.colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isUrgent ? Colors.red.shade200 : context.colors.outlineVariant),
+        border: Border.all(
+          color: isUrgent ? Colors.red.shade200 : context.colors.outlineVariant,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: isUrgent ? Colors.red.shade700 : null)),
+          Text(
+            title,
+            style: context.text.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: isUrgent ? Colors.red.shade700 : null,
+            ),
+          ),
           const SizedBox(height: 16),
           if (contacts.isEmpty)
-             const Text("Chưa có liên hệ nào được lưu.")
+            const Text("Chưa có liên hệ nào được lưu.")
           else
-            ...contacts.map((c) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(c.relation != null && c.relation!.isNotEmpty ? "${c.relation} - ${c.phone}" : c.phone),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!isUrgent && info != null)
+            ...contacts.map(
+              (c) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  c.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  c.relation != null && c.relation!.isNotEmpty
+                      ? "${c.relation} - ${c.phone}"
+                      : c.phone,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!readOnly && !isUrgent && info != null)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.red,
+                        ),
+                        onPressed: () => _deleteContact(context, ref, info, c),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.red.withValues(alpha: 0.1),
+                        ),
+                      ),
+                    if (!readOnly && !isUrgent && info != null)
+                      const SizedBox(width: 8),
                     IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-                      onPressed: () => _deleteContact(context, ref, info, c),
-                      style: IconButton.styleFrom(backgroundColor: Colors.red.withValues(alpha: 0.1)),
+                      icon: const Icon(Icons.call_rounded, color: Colors.green),
+                      onPressed: () => _makeCall(c.phone),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.green.withValues(alpha: 0.1),
+                      ),
                     ),
-                  if (!isUrgent && info != null) const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.call_rounded, color: Colors.green),
-                    onPressed: () => _makeCall(c.phone),
-                    style: IconButton.styleFrom(backgroundColor: Colors.green.withValues(alpha: 0.1)),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            )),
+            ),
         ],
       ),
     );
   }
 
-  void _deleteContact(BuildContext context, WidgetRef ref, EmergencyModel info, EmergencyContact contact) {
+  void _deleteContact(
+    BuildContext context,
+    WidgetRef ref,
+    EmergencyModel info,
+    EmergencyContact contact,
+  ) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text("Xóa liên hệ"),
         content: Text("Bạn có chắc chắn muốn xóa liên hệ '${contact.name}'?"),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Hủy")),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("Hủy"),
+          ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              final updatedContacts = List<EmergencyContact>.from(info.personalContacts)..remove(contact);
+              final updatedContacts = List<EmergencyContact>.from(
+                info.personalContacts,
+              )..remove(contact);
               final updatedInfo = EmergencyModel(
                 tripId: info.tripId,
                 localNumbers: info.localNumbers,
@@ -200,7 +301,12 @@ class EmergencyInfoScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildMedicalRow(BuildContext context, String label, String value, IconData icon) {
+  Widget _buildMedicalRow(
+    BuildContext context,
+    String label,
+    String value,
+    IconData icon,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Row(
@@ -212,7 +318,12 @@ class EmergencyInfoScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, style: context.text.bodySmall),
-                Text(value, style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.bold)),
+                Text(
+                  value,
+                  style: context.text.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ],
             ),
           ),
@@ -221,7 +332,13 @@ class EmergencyInfoScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildInfoCard(BuildContext context, {required String title, required String content, required IconData icon, VoidCallback? onEdit}) {
+  Widget _buildInfoCard(
+    BuildContext context, {
+    required String title,
+    required String content,
+    required IconData icon,
+    VoidCallback? onEdit,
+  }) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -236,10 +353,19 @@ class EmergencyInfoScreen extends ConsumerWidget {
             children: [
               Icon(icon, color: context.colors.primary),
               const SizedBox(width: 12),
-              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold))),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
               if (onEdit != null)
                 IconButton(
-                  icon: Icon(Icons.edit_rounded, color: context.colors.primary, size: 20),
+                  icon: Icon(
+                    Icons.edit_rounded,
+                    color: context.colors.primary,
+                    size: 20,
+                  ),
                   onPressed: onEdit,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
@@ -264,7 +390,9 @@ class EmergencyInfoScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) => MedicalInfoForm(info: info),
     );
   }
@@ -273,12 +401,18 @@ class EmergencyInfoScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) => EmergencyContactForm(info: info),
     );
   }
 
-  void _showEditEmbassyDialog(BuildContext context, WidgetRef ref, EmergencyModel info) {
+  void _showEditEmbassyDialog(
+    BuildContext context,
+    WidgetRef ref,
+    EmergencyModel info,
+  ) {
     final ctrl = TextEditingController(text: info.embassyInfo);
     showDialog(
       context: context,
@@ -293,7 +427,10 @@ class EmergencyInfoScreen extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Hủy")),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("Hủy"),
+          ),
           ElevatedButton(
             onPressed: () {
               final updatedInfo = EmergencyModel(

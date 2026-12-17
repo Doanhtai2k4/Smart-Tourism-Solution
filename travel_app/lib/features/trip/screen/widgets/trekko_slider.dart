@@ -18,56 +18,13 @@ class TrekkoSlider extends StatefulWidget {
   State<TrekkoSlider> createState() => _TrekkoSliderState();
 }
 
-class _TrekkoSliderState extends State<TrekkoSlider> with TickerProviderStateMixin {
+class _TrekkoSliderState extends State<TrekkoSlider> {
   late PageController _pageController;
-  int _currentPage = 0;
-  late AnimationController _autoScrollController;
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController(viewportFraction: 1.0);
-    _autoScrollController = AnimationController(
-      duration: const Duration(seconds: 5),
-      vsync: this,
-    );
-    _startAutoScroll();
-  }
-
-  void _startAutoScroll() {
-    _autoScrollController.forward().then((_) {
-      if (mounted) {
-        _autoScrollNext();
-      }
-    });
-  }
-
-  void _autoScrollNext() {
-    if (mounted) {
-      final itemSize = _getItemSize();
-      if (itemSize <= 1) return;
-      
-      final nextPage = (_currentPage + 1) % itemSize;
-      _pageController.animateToPage(
-        nextPage,
-        duration: const Duration(milliseconds: 800),
-        curve: Curves.easeInOutCubic,
-      ).then((_) {
-        if (mounted) {
-          _autoScrollController.reset();
-          _startAutoScroll();
-        }
-      });
-    }
-  }
-
-  int _getItemSize() {
-    final displayImages = widget.images.isEmpty ? [widget.destination] : widget.images;
-    final isUrl = displayImages.isNotEmpty && displayImages[0].startsWith('http');
-    final finalImages = (displayImages.length == 1 && !isUrl)
-        ? [displayImages[0], "${displayImages[0]} view", "${displayImages[0]} city"]
-        : displayImages;
-    return finalImages.length > 5 ? 5 : finalImages.length;
   }
 
   String _formatImageUrl(String input, int index) {
@@ -78,16 +35,22 @@ class _TrekkoSliderState extends State<TrekkoSlider> with TickerProviderStateMix
   @override
   void dispose() {
     _pageController.dispose();
-    _autoScrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final displayImages = widget.images.isEmpty ? [widget.destination] : widget.images;
-    final isUrl = displayImages.isNotEmpty && displayImages[0].startsWith('http');
+    final displayImages = widget.images.isEmpty
+        ? [widget.destination]
+        : widget.images;
+    final isUrl =
+        displayImages.isNotEmpty && displayImages[0].startsWith('http');
     final finalImages = (displayImages.length == 1 && !isUrl)
-        ? [displayImages[0], "${displayImages[0]} view", "${displayImages[0]} city"]
+        ? [
+            displayImages[0],
+            "${displayImages[0]} view",
+            "${displayImages[0]} city",
+          ]
         : displayImages;
 
     final int itemSize = finalImages.length > 5 ? 5 : finalImages.length;
@@ -98,9 +61,9 @@ class _TrekkoSliderState extends State<TrekkoSlider> with TickerProviderStateMix
         children: [
           PageView.builder(
             controller: _pageController,
-            onPageChanged: (index) => setState(() => _currentPage = index),
             itemCount: itemSize,
-            itemBuilder: (context, index) => _buildImageItem(finalImages[index], index),
+            itemBuilder: (context, index) =>
+                _buildImageItem(finalImages[index], index),
           ),
           // Gradient Overlay
           Positioned.fill(
